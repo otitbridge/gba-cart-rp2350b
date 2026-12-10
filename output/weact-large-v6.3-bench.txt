@@ -1,0 +1,81 @@
+# v6.3 bench (cart_timing L/W), 2026-12-08
+# 8 MiB test ROM (old layout), window twice the ROM (L)
+    0.0 pick=old-rules
+    0.1 large rom=8388608 offset=400000 window=000000 x2 atrans=400/800/c00/400 title=WEACTLARGE8M qmi timing=c0007304 rfmt=000482a8 rcmd=0000a0eb
+    0.1 sram_copy_bad=0 image_formula_bad=0 (sampled)
+    0.1 first_ns,sram=86,flash=306,flash_after_4_2_read=386
+    0.2 edge,sram_part_end,a=03fffe,start=03fff0,ws=3/1,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.3 edge,flash_part_start,a=03fffe,start=040000,ws=8/8,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.4 edge,translation_window_edge,a=3ffffe,start=400000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.5 edge,rom_end,a=7ffffe,start=7ffff0,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.6 edge,sram_after_rom_end,a=7ffffe,sram_burst_after_a,ws=3/1,errors=0/8192
+    0.6 errors,sram_ws0_3_1,0/8192
+    0.6 errors,sram_ws0_4_2,0/8192
+    0.7 errors,sram_ws0_3_1_back_to_back,0/8192
+    0.7 errors,flash_ws2_8_8,0/8192
+    0.8 errors,flash_ws2_8_8_back_to_back,0/8192
+    0.8 errors,flash_ws0_8_2_back_to_back,0/8192
+    0.8 errors,flash_ws0_4_2_back_to_back,2048/8192
+    0.8 timeouts=0 stalls=0
+    0.8 END large
+# 8 MiB test ROM, window of one ROM (W): wraps after the last halfword
+    0.0 pick=old-rules
+    0.1 large rom=8388608 offset=400000 window=000000 x1 atrans=400/800/c00/400 title=WEACTLARGE8M qmi timing=c0007304 rfmt=000482a8 rcmd=0000a0eb
+    0.1 sram_copy_bad=0 image_formula_bad=0 (sampled)
+    0.1 first_ns,sram=86,flash=306,flash_after_4_2_read=386
+    0.2 edge,sram_part_end,a=03fffe,start=03fff0,ws=3/1,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.3 edge,flash_part_start,a=03fffe,start=040000,ws=8/8,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.4 edge,translation_window_edge,a=3ffffe,start=400000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.5 edge,rom_end,a=7ffffe,start=7ffff0,ws=8/8,first_after_a_max_ns=580/64,errors_after_a=1024/8192,errors_at_start=0/8192
+    0.6 edge,sram_after_rom_end,a=7ffffe,sram_burst_after_a,ws=3/1,errors=2048/8192
+    0.6 errors,sram_ws0_3_1,0/8192
+    0.6 errors,sram_ws0_4_2,0/8192
+    0.7 errors,sram_ws0_3_1_back_to_back,0/8192
+    0.7 errors,flash_ws2_8_8,0/8192
+    0.8 errors,flash_ws2_8_8_back_to_back,0/8192
+    0.8 errors,flash_ws0_8_2_back_to_back,0/8192
+    0.8 errors,flash_ws0_4_2_back_to_back,2048/8192
+    0.8 timeouts=0 stalls=0
+    0.8 END large
+# 14 MiB test ROM (layout past 8 MiB, record at 0xfff000), L
+    0.2 pick=record
+    0.3 large rom=14680064 offset=100000 window=000000 x2 atrans=100/500/900/d00 title=WEACTLARG14M qmi timing=c0007304 rfmt=000482a8 rcmd=0000a0eb
+    0.3 sram_copy_bad=0 image_formula_bad=0 (sampled)
+    0.3 first_ns,sram=86,flash=306,flash_after_4_2_read=386
+    0.4 edge,sram_part_end,a=03fffe,start=03fff0,ws=3/1,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.5 edge,flash_part_start,a=03fffe,start=040000,ws=8/8,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.6 edge,translation_window_edge,a=3ffffe,start=400000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.7 edge,translation_window_edge,a=7ffffe,start=800000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.8 edge,translation_window_edge,a=bffffe,start=c00000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.9 edge,rom_end,a=dffffe,start=dffff0,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    1.0 edge,sram_after_rom_end,a=dffffe,sram_burst_after_a,ws=3/1,errors=0/8192
+    1.0 errors,sram_ws0_3_1,0/8192
+    1.0 errors,sram_ws0_4_2,0/8192
+    1.1 errors,sram_ws0_3_1_back_to_back,0/8192
+    1.1 errors,flash_ws2_8_8,0/8192
+    1.2 errors,flash_ws2_8_8_back_to_back,0/8192
+    1.2 errors,flash_ws0_8_2_back_to_back,0/8192
+    1.2 errors,flash_ws0_4_2_back_to_back,2048/8192
+    1.2 timeouts=0 stalls=0
+    1.2 END large
+# 0xEFF000 test ROM (upper limit; ROM end at physical 0xffeffe, the extra read hits the record at 0xfff000), L, 2026-12-09
+    0.2 pick=record
+    0.3 large rom=15724544 offset=100000 window=000000 x2 atrans=100/500/900/d00 title=WEACTLARGMAX qmi timing=c0007304 rfmt=000482a8 rcmd=0000a0eb
+    0.3 sram_copy_bad=0 image_formula_bad=0 (sampled)
+    0.3 first_ns,sram=86,flash=306,flash_after_4_2_read=386
+    0.4 edge,sram_part_end,a=03fffe,start=03fff0,ws=3/1,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.5 edge,flash_part_start,a=03fffe,start=040000,ws=8/8,first_after_a_max_ns=93/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.6 edge,translation_window_edge,a=3ffffe,start=400000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.7 edge,translation_window_edge,a=7ffffe,start=800000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.8 edge,translation_window_edge,a=bffffe,start=c00000,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    0.9 edge,rom_end,a=efeffe,start=efeff0,ws=8/8,first_after_a_max_ns=386/64,errors_after_a=0/8192,errors_at_start=0/8192
+    1.0 edge,sram_after_rom_end,a=efeffe,sram_burst_after_a,ws=3/1,errors=0/8192
+    1.0 errors,sram_ws0_3_1,0/8192
+    1.0 errors,sram_ws0_4_2,0/8192
+    1.1 errors,sram_ws0_3_1_back_to_back,0/8192
+    1.1 errors,flash_ws2_8_8,0/8192
+    1.2 errors,flash_ws2_8_8_back_to_back,0/8192
+    1.2 errors,flash_ws0_8_2_back_to_back,0/8192
+    1.2 errors,flash_ws0_4_2_back_to_back,2048/8192
+    1.2 timeouts=0 stalls=0
+    1.2 END large

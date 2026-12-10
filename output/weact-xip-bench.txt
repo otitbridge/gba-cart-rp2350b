@@ -1,0 +1,108 @@
+    0.0 previous run stopped at step 00040500
+    0.0 clk_sys=300000000 Hz bootsel qmi timing=40000004 rfmt=00001000 rcmd=0000a003
+    0.0 flash jedec=204018 sr1=00 sr2=02 sr3=20 qe=1
+    0.2 reference=ok
+    0.2 pipe,tag,ok_addrs,first_min_ns,first_avg_ns,first_max_ns,seq_min_ns,seq_avg_ns,seq_max_ns,first_busy_max_ns,err_ws2_8_8,err_ws0_4_2,err_ws0_3_1,err_ws2_8_8_busy,err_ws0_4_2_busy
+    0.4 dbg,sram,256 ms,timeouts=0,stalls=0
+    0.4 pipe,sram,64,73,73,73,36,80,83,76,0/8192,0/8192,0/8192,0/8192,0/8192
+    0.4 rx,mode,sck_mhz,rxdelay,bad_reads
+    0.4 cpu,tag,rand_min_ns,rand_avg_ns,rand_max_ns,seq_avg_ns,seq_max_ns,miss_avg_ns,miss_max_ns,hit_avg_ns
+    0.5 rx,03h,50,0,0
+    0.6 rx,03h,50,1,0
+    0.7 rx,03h,50,2,0
+    0.8 rx,03h,50,3,0
+    0.9 rx,03h,50,4,0
+    1.0 rx,03h,50,5,0
+    1.1 rx,03h,50,6,0
+    1.2 rx,03h,50,7,0
+    1.3 cfg,03h 50MHz rx3 cd1 pb1k uncached,verify_bad=0,timing=60007306,rfmt=00001000,rcmd=00000003
+    1.3 cpu,03h 50MHz rx3 cd1 pb1k uncached,963,996,1000,323,323,1923,1923,0
+    1.5 dbg,03h 50MHz rx3 cd1 pb1k uncached,263 ms,timeouts=0,stalls=0
+    1.5 pipe,03h 50MHz rx3 cd1 pb1k uncached,64,1036,1036,1036,36,1030,1046,2733,5940/8192,8083/8192,8151/8192,8030/8192,8192/8192
+    1.5 rx,EBh,75,0,0
+    1.6 rx,EBh,75,1,0
+    1.6 rx,EBh,75,2,0
+    1.6 rx,EBh,75,3,0
+    1.6 rx,EBh,75,4,0
+    1.6 rx,EBh,75,5,0
+    1.7 rx,EBh,75,6,0
+    1.7 rx,EBh,75,7,189553
+    1.7 cfg,EBh 75MHz rx3 cd1 pb1k uncached,verify_bad=0,timing=60007304,rfmt=000492a8,rcmd=000000eb
+    1.7 cpu,EBh 75MHz rx3 cd1 pb1k uncached,326,356,360,60,60,486,486,0
+    2.0 dbg,EBh 75MHz rx3 cd1 pb1k uncached,262 ms,timeouts=0,stalls=0
+    2.0 pipe,EBh 75MHz rx3 cd1 pb1k uncached,64,400,400,400,36,363,410,820,0/8192,2084/8192,7878/8192,1027/8192,4200/8192
+    2.0 rx,EBh,100,0,444
+    2.0 rx,EBh,100,1,0
+    2.0 rx,EBh,100,2,0
+    2.0 rx,EBh,100,3,0
+    2.1 rx,EBh,100,4,0
+    2.1 rx,EBh,100,5,0
+    2.1 rx,EBh,100,6,189553
+    2.1 rx,EBh,100,7,189553
+    2.1 cfg,EBh 100MHz rx3 cd1 pb1k uncached,verify_bad=0,timing=60007303,rfmt=000492a8,rcmd=000000eb
+    2.1 cpu,EBh 100MHz rx3 cd1 pb1k uncached,250,280,283,50,50,370,370,0
+    2.4 dbg,EBh 100MHz rx3 cd1 pb1k uncached,257 ms,timeouts=0,stalls=0
+    2.4 pipe,EBh 100MHz rx3 cd1 pb1k uncached,64,323,323,323,333,333,333,406,0/8192,1056/8192,7909/8192,1023/8192,2049/8192
+    2.4 rx,EBh-cont,75,0,0
+    2.4 rx,EBh-cont,75,1,0
+    2.5 rx,EBh-cont,75,2,0
+    2.5 rx,EBh-cont,75,3,0
+    2.5 rx,EBh-cont,75,4,0
+    2.5 rx,EBh-cont,75,5,0
+    2.6 rx,EBh-cont,75,6,0
+    2.6 rx,EBh-cont,75,7,189553
+    2.6 cfg,EBh-cont 75MHz rx3 cd0 pb1k uncached,verify_bad=0,timing=20007304,rfmt=000482a8,rcmd=0000a0eb
+    2.6 cpu,EBh-cont 75MHz rx3 cd0 pb1k uncached,220,220,220,220,220,380,380,0
+    2.9 dbg,EBh-cont 75MHz rx3 cd0 pb1k uncached,257 ms,timeouts=0,stalls=0
+    2.9 pipe,EBh-cont 75MHz rx3 cd0 pb1k uncached,64,293,293,293,36,296,303,513,0/8192,6837/8192,7866/8192,0/8192,7802/8192
+    2.9 cfg,EBh-cont 75MHz rx3 cd1 pb1k uncached,verify_bad=0,timing=60007304,rfmt=000482a8,rcmd=0000a0eb
+    2.9 cpu,EBh-cont 75MHz rx3 cd1 pb1k uncached,220,250,253,60,60,380,380,0
+    3.2 dbg,EBh-cont 75MHz rx3 cd1 pb1k uncached,257 ms,timeouts=0,stalls=0
+    3.2 pipe,EBh-cont 75MHz rx3 cd1 pb1k uncached,64,293,293,293,36,290,303,386,0/8192,26/8192,7840/8192,1021/8192,2033/8192
+    3.2 cfg,EBh-cont 75MHz rx3 cd3 pb1k uncached,verify_bad=0,timing=e0007304,rfmt=000482a8,rcmd=0000a0eb
+    3.2 cpu,EBh-cont 75MHz rx3 cd3 pb1k uncached,220,250,253,60,60,380,380,0
+    3.5 dbg,EBh-cont 75MHz rx3 cd3 pb1k uncached,257 ms,timeouts=0,stalls=0
+    3.5 pipe,EBh-cont 75MHz rx3 cd3 pb1k uncached,64,293,293,293,36,293,303,386,0/8192,23/8192,7890/8192,4/8192,2041/8192
+    3.5 cfg,EBh-cont 75MHz rx3 cd1 pb1k cached,verify_bad=0,timing=60007304,rfmt=000482a8,rcmd=0000a0eb
+    4.0 dbg,EBh-cont 75MHz rx3 cd1 pb1k cached,558 ms,timeouts=0,stalls=0
+    4.0 pipe,EBh-cont 75MHz rx3 cd1 pb1k cached,64,453,453,453,36,436,463,820,0/8192,5486/8192,7419/8192,257/8192,6424/8192
+    4.1 cfg,EBh-cont 75MHz rx3 cd1 pb0 uncached,verify_bad=0,timing=40007304,rfmt=000482a8,rcmd=0000a0eb
+    4.1 cpu,EBh-cont 75MHz rx3 cd1 pb0 uncached,220,250,253,60,60,380,380,0
+    4.3 dbg,EBh-cont 75MHz rx3 cd1 pb0 uncached,257 ms,timeouts=0,stalls=0
+    4.3 pipe,EBh-cont 75MHz rx3 cd1 pb0 uncached,64,293,293,293,36,293,303,386,0/8192,0/8192,7971/8192,1023/8192,2013/8192
+    4.3 cfg,EBh-cont 75MHz rx3 cd3 pb0 uncached,verify_bad=0,timing=c0007304,rfmt=000482a8,rcmd=0000a0eb
+    4.3 cpu,EBh-cont 75MHz rx3 cd3 pb0 uncached,220,250,253,60,60,380,380,0
+    4.6 dbg,EBh-cont 75MHz rx3 cd3 pb0 uncached,257 ms,timeouts=0,stalls=0
+    4.6 pipe,EBh-cont 75MHz rx3 cd3 pb0 uncached,64,293,293,293,36,286,303,386,0/8192,0/8192,7907/8192,0/8192,2011/8192
+    4.6 rx,EBh-cont,100,0,478
+    4.6 rx,EBh-cont,100,1,0
+    4.6 rx,EBh-cont,100,2,0
+    4.7 rx,EBh-cont,100,3,0
+    4.7 rx,EBh-cont,100,4,0
+    4.7 rx,EBh-cont,100,5,0
+    4.7 rx,EBh-cont,100,6,189553
+    4.7 rx,EBh-cont,100,7,189553
+    4.8 cfg,EBh-cont 100MHz rx3 cd0 pb1k uncached,verify_bad=0,timing=20007303,rfmt=000482a8,rcmd=0000a0eb
+    4.8 cpu,EBh-cont 100MHz rx3 cd0 pb1k uncached,170,170,170,170,170,290,290,0
+    5.0 dbg,EBh-cont 100MHz rx3 cd0 pb1k uncached,261 ms,timeouts=0,stalls=0
+    5.0 pipe,EBh-cont 100MHz rx3 cd0 pb1k uncached,64,243,243,243,36,243,253,413,0/8192,6870/8192,7919/8192,0/8192,7756/8192
+    5.1 cfg,EBh-cont 100MHz rx3 cd1 pb1k uncached,verify_bad=0,timing=60007303,rfmt=000482a8,rcmd=0000a0eb
+    5.1 cpu,EBh-cont 100MHz rx3 cd1 pb1k uncached,170,200,203,50,50,290,290,0
+    5.3 dbg,EBh-cont 100MHz rx3 cd1 pb1k uncached,259 ms,timeouts=0,stalls=0
+    5.3 pipe,EBh-cont 100MHz rx3 cd1 pb1k uncached,64,243,243,243,273,273,273,326,0/8192,25/8192,7927/8192,0/8192,1039/8192
+    5.3 cfg,EBh-cont 100MHz rx3 cd3 pb1k uncached,verify_bad=0,timing=e0007303,rfmt=000482a8,rcmd=0000a0eb
+    5.3 cpu,EBh-cont 100MHz rx3 cd3 pb1k uncached,170,200,203,50,50,290,290,0
+    5.6 dbg,EBh-cont 100MHz rx3 cd3 pb1k uncached,259 ms,timeouts=0,stalls=0
+    5.6 pipe,EBh-cont 100MHz rx3 cd3 pb1k uncached,64,243,243,243,36,243,253,326,0/8192,18/8192,7918/8192,0/8192,1037/8192
+    5.6 cfg,EBh-cont 100MHz rx3 cd1 pb1k cached,verify_bad=0,timing=60007303,rfmt=000482a8,rcmd=0000a0eb
+    6.2 dbg,EBh-cont 100MHz rx3 cd1 pb1k cached,559 ms,timeouts=0,stalls=0
+    6.2 pipe,EBh-cont 100MHz rx3 cd1 pb1k cached,64,363,363,363,36,360,373,590,0/8192,3750/8192,5985/8192,256/8192,4481/8192
+    6.2 cfg,EBh-cont 100MHz rx3 cd1 pb0 uncached,verify_bad=0,timing=40007303,rfmt=000482a8,rcmd=0000a0eb
+    6.2 cpu,EBh-cont 100MHz rx3 cd1 pb0 uncached,170,200,203,50,50,290,290,0
+    6.5 dbg,EBh-cont 100MHz rx3 cd1 pb0 uncached,259 ms,timeouts=0,stalls=0
+    6.5 pipe,EBh-cont 100MHz rx3 cd1 pb0 uncached,64,243,243,243,273,273,273,326,0/8192,0/8192,7917/8192,0/8192,1024/8192
+    6.5 cfg,EBh-cont 100MHz rx3 cd3 pb0 uncached,verify_bad=0,timing=c0007303,rfmt=000482a8,rcmd=0000a0eb
+    6.5 cpu,EBh-cont 100MHz rx3 cd3 pb0 uncached,170,200,203,50,50,290,290,0
+    6.7 dbg,EBh-cont 100MHz rx3 cd3 pb0 uncached,258 ms,timeouts=0,stalls=0
+    6.7 pipe,EBh-cont 100MHz rx3 cd3 pb0 uncached,64,243,243,243,36,243,253,326,0/8192,0/8192,8008/8192,0/8192,1024/8192
+    6.7 END xip

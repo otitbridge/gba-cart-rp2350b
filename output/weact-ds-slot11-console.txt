@@ -1,0 +1,15 @@
+slot=0 source=usb-test ready_us=4119 snapshot_us=17368460 first_read=1 first_offset=0x000000 marker=1
+slot=1 source=standalone ready_us=667 snapshot_us=8000668 first_read=0 marker=0
+slot=2 source=standalone ready_us=663 snapshot_us=8000664 first_read=0 marker=0
+slot=3 source=standalone ready_us=662 snapshot_us=8000663 first_read=0 marker=0
+slot=4 source=standalone ready_us=663 snapshot_us=8000663 first_read=0 marker=0
+slot=5 source=standalone ready_us=662 snapshot_us=8000663 first_read=0 marker=0
+slot=6 source=standalone ready_us=667 snapshot_us=8000668 first_read=0 marker=0
+slot=7 source=standalone ready_us=664 snapshot_us=8000664 first_read=1 first_offset=0x0000b4 marker=0
+slot=8 source=usb-test ready_us=4142 snapshot_us=5647578 first_read=1 first_offset=0x000000 marker=1
+slot=9 source=standalone ready_us=693 snapshot_us=8000694 first_read=1 first_offset=0x0000b4 marker=0
+slot=10 source=usb-test ready_us=4139 snapshot_us=4940946 first_read=1 first_offset=0x000000 marker=1
+burst_offsets[4]=000000,0000c6,1fffffe,001f00
+slot=11 source=standalone ready_us=692 snapshot_us=8000696 first_read=1 first_offset=0x0000b4 marker=0
+burst_offsets[48]=0000b4,1ffffe0,1ffffe2,1ffffe4,1ffffe6,1ffffe8,1ffffea,1ffffec,1ffffee,1fffff0,1fffff2,00009c,00009e,00009e,0000a0,0000a0,0000a2,0000a2,0000a4,0000a4,0000a6,0000a6,0000a8,0000a8,0000aa,0000aa,0000ac,0000ac,0000ae,0000ae,0000b0,0000b0,0000b2,0000b2,0000b4,0000b4,0000b6,0000b6,00009e,000004,000006,000008,00000a,00000c,00000e,000010,000012,000014
+END records=12

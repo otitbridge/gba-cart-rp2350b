@@ -1,0 +1,16 @@
+# v6.3 record tests on the WeAct (0xeff000 test ROM at 0x100000), 2026-12-09; info after each step
+[crafted + record] rom=15724544 offset=100000 window=000000 atrans=100/500/900/d00 mode=sram+flash pick=record source=slot title=WEACTLARGMAX ready_us=32080
+[crafted, record erased] rom=1048576 offset=200000 window=200000 atrans=000/400/800/c00 mode=sram+flash pick=old-rules source=slot title=WEACTLARGE1M ready_us=15669
+[restored] rom=15724544 offset=100000 window=000000 atrans=100/500/900/d00 mode=sram+flash pick=record source=slot title=WEACTLARGMAX ready_us=32218
+[slot overwritten past its first 4 KiB] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=record-slot-overwritten source=builtin title=WEACTROMTEST ready_us=31629
+[slot restored] rom=15724544 offset=100000 window=000000 atrans=100/500/900/d00 mode=sram+flash pick=record source=slot title=WEACTLARGMAX ready_us=32235
+[interrupted write (record updating)] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=record-updating source=builtin title=WEACTROMTEST ready_us=15249
+[damaged record] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=record-invalid source=builtin title=WEACTROMTEST ready_us=15332
+[record restored] rom=15724544 offset=100000 window=000000 atrans=100/500/900/d00 mode=sram+flash pick=record source=slot title=WEACTLARGMAX ready_us=32071
+# switching with tools/write_rom.py, info after each write
+[old 8 MiB layout, large8m.gba, ROM write+verify 71 s] rom=8388608 offset=400000 window=000000 atrans=400/800/c00/400 mode=sram+flash pick=old-rules source=slot title=WEACTLARGE8M ready_us=15749
+[slot, comet.gba] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=old-rules source=slot title=COMETRAIN ready_us=15558
+[--builtin] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=old-rules source=builtin title=WEACTROMTEST ready_us=15323
+[14 MiB, large14m.gba, ROM write+verify 123 s] rom=14680064 offset=100000 window=000000 atrans=100/500/900/d00 mode=sram+flash pick=record source=slot title=WEACTLARG14M ready_us=32023
+[slot after 14 MiB, comet.gba] rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=old-rules source=slot title=COMETRAIN ready_us=15734
+[v6.3 8 MiB on the DS, large8m.gba, ROM write+verify 71 s] rom=8388608 offset=400000 window=000000 atrans=400/800/c00/400 mode=sram+flash pick=old-rules source=slot title=WEACTLARGE8M ready_us=15791; DS 0x16 rounds, all 7 bands 0 errors

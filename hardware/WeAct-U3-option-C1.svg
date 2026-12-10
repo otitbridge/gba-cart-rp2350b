@@ -1,0 +1,50 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg aria-labelledby="title desc" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 980" width="1080" height="980" role="img">
+  <title id="title">初回案の記録　C案・候補1の想定配線</title>
+  <desc id="desc">初回案で想定した分離位置。試作機ではU6の8番がREG側に残り、H2から負荷への給電が成立しなかった。</desc>
+  <rect x="0" y="0" width="1080" height="980" rx="12" fill="#f2f6f7" stroke="#ccd8dd" />
+  <text x="38" y="55" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="34" font-weight="700" fill="#173144">初回案の記録　C案・候補1の想定配線</text>
+  <text x="40" y="91" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="19" font-weight="400" fill="#173144">実測ではU6の8番とH4「3V3」がREG側に残った。図は初回試験前に想定した電源経路。</text>
+  <rect x="28" y="115" width="1024" height="300" rx="12" fill="white" stroke="#ccd8dd" />
+  <text x="52" y="154" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="25" font-weight="700" fill="#173144">1　WeAct上で切る場所と、線を取る場所</text>
+  <text x="54" y="189" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">切断位置の条件を示す概念図。実基板上の位置・向きは現物で照合する。</text>
+  <text x="55" y="250" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="19" font-weight="700" fill="#007767">U3・5番</text>
+  <path d="M145 244H570" fill="none" stroke="#007767" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="252" cy="244" r="6" fill="#007767" />
+  <path d="M252 244v36 m-14 0h28 m-28 8h28 m-14 0v18 m-12 0h24 m-19 6h14 m-10 6h6" fill="none" stroke="#007767" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="274" y="296" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">C5  0.1 µF</text>
+  <circle cx="430" cy="244" r="6" fill="#007767" />
+  <path d="M430 244v36 m-14 0h28 m-28 8h28 m-14 0v18 m-12 0h24 m-19 6h14 m-10 6h6" fill="none" stroke="#007767" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="452" y="296" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">C6  10 µF</text>
+  <path d="M620 244H823" fill="none" stroke="#205c92" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="832" y="251" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="700" fill="#205c92">H2-5/6・負荷</text>
+  <path d="M583 232l22 24m0 -24l-22 24" fill="none" stroke="#a44232" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="532" y="281" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="700" fill="#a44232">ここで切断</text>
+  <text x="376" y="226" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="700" fill="#007767">REG取出点</text>
+  <text x="54" y="360" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="20" font-weight="700" fill="#173144">● C6の3V3側ランドが取出点。切断後もU3の5番と導通する側からREG線を引く。</text>
+  <text x="54" y="389" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">C5・C6はそれぞれGNDにつながり、どちらもU3側に残る。</text>
+  <rect x="28" y="432" width="1024" height="277" rx="12" fill="white" stroke="#ccd8dd" />
+  <text x="52" y="473" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="24" font-weight="700" fill="#173144">2　REG線はUSB側の切替接点へ。共通端子はWeActへ</text>
+  <text x="54" y="510" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="16" font-weight="400" fill="#173144">WeAct／カートリッジ</text>
+  <text x="452" y="510" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="16" font-weight="400" fill="#173144">アダプタ上のスライドスイッチ（USB選択時）</text>
+  <text x="54" y="553" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="20" font-weight="700" fill="#007767">C6の3V3側</text>
+  <path d="M191 547H586" fill="none" stroke="#007767" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="245" y="538" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="700" fill="#007767">追加するREG線 1本</text>
+  <text x="490" y="538" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="16" font-weight="400" fill="#173144">USB接点</text>
+  <text x="54" y="627" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="20" font-weight="700" fill="#92560c">GBAの3.3 V</text>
+  <path d="M191 621H586" fill="none" stroke="#92560c" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <text x="493" y="613" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="16" font-weight="400" fill="#173144">GBA接点</text>
+  <path d="M586 547L656 584H841" fill="none" stroke="#205c92" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+  <circle cx="586" cy="547" r="6" fill="#007767" />
+  <circle cx="586" cy="621" r="6" fill="#92560c" />
+  <circle cx="656" cy="584" r="6" fill="#205c92" />
+  <text x="673" y="572" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="700" fill="#205c92">COM（MOD）</text>
+  <text x="851" y="591" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="700" fill="#205c92">H2 → WeAct</text>
+  <text x="54" y="678" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">GBA位置ではCOMが下側の接点につながる。GBA–MOD間に常時導通の銅箔を設けない。</text>
+  <rect x="28" y="726" width="1024" height="224" rx="12" fill="white" stroke="#ccd8dd" />
+  <text x="52" y="765" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="24" font-weight="700" fill="#173144">3　通電前に確認すること</text>
+  <text x="54" y="803" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="400" fill="#173144">USB・GBA・H4外部電源を外し、切断後、スイッチを配線する前にテスターで確認。</text>
+  <text x="54" y="842" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="17" font-weight="400" fill="#173144">① U3の5番 ↔ C5・C6の3V3側：導通あり。　② 同じ取出点 ↔ H2-5/6：銅箔の直結は解消。</text>
+  <text x="54" y="882" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="400" fill="#173144">遊ぶとき：USBを抜き、GBA位置を選んでから、電源を切ったGBAに挿入。</text>
+  <text x="54" y="915" font-family="Hiragino Sans, Noto Sans CJK JP, sans-serif" font-size="18" font-weight="400" fill="#173144">書き込み：GBAから抜き、USB位置を選んでからPCにつなぐ。H4外部電源は使わない。</text>
+</svg>

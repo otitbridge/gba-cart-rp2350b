@@ -1,0 +1,12 @@
+    0.1 large rom=1048576 title=WEACTLARGE1M qmi timing=c0007304 rfmt=000482a8 rcmd=0000a0eb
+    0.1 sram_copy_bad=0
+    0.1 first_ns,sram=90,flash=306,flash_after_4_2_read=386
+    0.2 errors,sram_ws0_3_1,0/8192
+    0.2 errors,sram_ws0_4_2,0/8192
+    0.2 errors,sram_ws0_3_1_back_to_back,0/8192
+    0.3 errors,flash_ws2_8_8,0/8192
+    0.3 errors,flash_ws2_8_8_back_to_back,0/8192
+    0.3 errors,flash_ws0_8_2_back_to_back,0/8192
+    0.4 errors,flash_ws0_4_2_back_to_back,2048/8192
+    0.4 timeouts=0 stalls=0
+    0.4 END large

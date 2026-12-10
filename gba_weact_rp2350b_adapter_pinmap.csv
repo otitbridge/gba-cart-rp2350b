@@ -1,0 +1,33 @@
+GBA pin number,GBA signal,WeAct RP2350B Core target,Design note,Prototype physical destination
+1,VDD 3.3V,3V3 via SW1,"GBA position only, NO 5V / VBUS",SW1-1 -> SW1-2 (COM) -> H2-5 / H2-6
+2,PHI,TP_PHI only,Optional clock; not needed for ROM read,TP1
+3,/WR,GP22,Input to RP2350B,H1-28
+4,/RD,GP21,Input to RP2350B,H1-27
+5,/CS,GP20,Input to RP2350B,H1-26
+6,AD0,GP24,"Bidirectional, PIO bus",H1-30
+7,AD1,GP25,"Bidirectional, PIO bus",H2-29
+8,AD2,GP26,"Bidirectional, PIO bus",H2-30
+9,AD3,GP27,"Bidirectional, PIO bus",H2-27
+10,AD4,GP28,"Bidirectional, PIO bus",H2-28
+11,AD5,GP29,"Bidirectional, PIO bus",H2-25
+12,AD6,GP30,"Bidirectional, PIO bus",H2-26
+13,AD7,GP31,"Bidirectional, PIO bus",H2-23
+14,AD8,GP32,"Bidirectional, PIO bus",H2-24
+15,AD9,GP33,"Bidirectional, PIO bus",H2-21
+16,AD10,GP34,"Bidirectional, PIO bus",H2-22
+17,AD11,GP35,"Bidirectional, PIO bus",H2-19
+18,AD12,GP36,"Bidirectional, PIO bus",H2-20
+19,AD13,GP37,"Bidirectional, PIO bus",H2-17
+20,AD14,GP38,"Bidirectional, PIO bus",H2-18
+21,AD15,GP39,"Bidirectional, PIO bus",H2-15
+22,A16,GP40,Address input; also SRAM data in other modes,H2-16
+23,A17,GP41,Address input; also SRAM data in other modes,H2-13
+24,A18,GP42,Address input; also SRAM data in other modes,H2-14
+25,A19,GP43,Address input; also SRAM data in other modes,H2-11
+26,A20,GP44,Address input; also SRAM data in other modes,H2-12
+27,A21,GP45,Address input; also SRAM data in other modes,H2-9
+28,A22,GP46,Address input; also SRAM data in other modes,H2-10
+29,A23,GP47,Address input; also SRAM data in other modes,H2-7
+30,/CS2,TP_CS2 (option GP18),Future save RAM; first prototype unpopulated,TP2
+31,/REQ,NC / TP_REQ,Do not drive for first prototype,NC
+32,GND,GND,Common ground,H1-3 / H1-4 / H2-1 / H2-2 / H2-4

@@ -1,0 +1,206 @@
+.pio_version 1
+; PIO1, IN_BASE=24. OUT PC dispatches on /CS (bit 0) and /RD (bit 1).
+; X holds the aligned SRAM base >> 18. DMA consumes one absolute address
+; per request. Mirroring the low 17 halfword bits (256 KiB) bounds every
+; DMA read.
+.program cart_address
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    mov isr, x                 ; prepare SRAM prefix while /CS is idle
+    wait 0 gpio 20
+    mov osr, pins
+    in osr, 17
+    in null, 1
+    ; autopush at 18 shifted bits starts the DMA
+    out y, 17
+    mov y, ~y
+    jmp poll
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 17
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28              ; GPIO20 and 21 wrap to bits 28 and 29
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select             ; /CS high: new start address
+    jmp y-- request
+    jmp request                ; continue when the 32-bit scratch counter wraps
+.wrap
+
+; Large ROM (512 KiB to 4 MiB), SRAM part: as cart_address, but a burst
+; whose start address has any of A17-A23 set is left to cart_address_flash
+; (PIO2), which answers it from the QSPI flash. The SRAM keeps the first
+; 256 KiB. A GBA never continues a sequential burst across a 128 KiB block,
+; so a burst stays in one part.
+.program cart_address_sram
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    mov isr, x
+    wait 0 gpio 20
+    mov osr, pins
+    in osr, 17                 ; ISR = SRAM prefix, A0-A16
+    out null, 17
+    out y, 7                   ; A17-A23
+    jmp !y serve
+    wait 1 gpio 20             ; flash part: PIO2 answers this burst
+    jmp select
+serve:
+    mov y, ~isr                ; low 17 bits: ~start index
+    in null, 1                 ; autopush at 18 bits starts the DMA
+    jmp poll
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 17
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28               ; GPIO20 and 21 wrap to bits 28 and 29
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select             ; /CS high: new start address
+    jmp y-- request
+    jmp request                ; continue when the 32-bit scratch counter wraps
+.wrap
+
+; Large ROM, flash part (PIO2): answers the bursts cart_address_sram leaves.
+; X = flash address >> (W + 1), where W is the halfword index width of a
+; window twice the ROM (`in osr, 19` is patched to W at load: 19 for
+; 512 KiB up to 22 for 4 MiB) and autopush is at W + 1 bits.
+.program cart_address_flash
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    mov isr, x
+    wait 0 gpio 20
+    mov osr, pins
+    in osr, 19                 ; ISR = flash prefix, A0-A(W-1)
+    out null, 17
+    out y, 7                   ; A17-A23
+    jmp !y skip
+    mov y, ~isr                ; low W bits: ~start index
+    in null, 1                 ; autopush at W + 1 bits starts the DMA
+    jmp poll
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 19
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select
+    jmp y-- request
+    jmp request
+skip:
+    wait 1 gpio 20             ; SRAM part: PIO1 answers this burst
+.wrap
+
+; PIO0: only this SM writes pin directions. All states except a selected
+; read (/WR high, /RD low, /CS low) select high impedance.
+.program cart_enable
+.origin 0
+    jmp release
+    jmp release
+    jmp release
+    jmp release
+    jmp drive
+    jmp release
+    jmp release
+    jmp release
+drive:
+    mov osr, ~null
+    jmp apply
+release:
+    mov osr, null
+apply:
+    out pindirs, 16
+.wrap_target
+dispatch:
+    mov osr, pins
+    out pc, 3
+.wrap
+
+; Variant: after the first selected read, keep AD0-15 driven until /CS
+; rises, so the bus never floats between the halfwords of a burst. A write
+; (/WR low) never starts driving. Selected at build time (CART_HOLD_BUS).
+.program cart_enable_hold
+.origin 0
+    jmp release
+    jmp release
+    jmp release
+    jmp release
+    jmp drive
+    jmp release
+    jmp idle                   ; selected, /RD high: not driving yet
+    jmp release
+drive:
+    mov osr, ~null
+    out pindirs, 16
+    wait 1 gpio 20             ; hold until /CS rises
+release:
+    mov osr, null
+    out pindirs, 16
+.wrap_target
+idle:
+    mov osr, pins
+    out pc, 3
+.wrap
+
+.program cart_data
+.wrap_target
+    ; autopull supplies one TX FIFO word per halfword
+    out pins, 16
+.wrap
+
+; Independent passive observer (PIO2). IRQ flags are sticky, so a full
+; diagnostic FIFO never hides the marker. Check /RD as well as /CS.
+; Recording stops after the first marker burst to keep the boot history.
+.program cart_observe
+.origin 0
+    jmp read_seen
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    wait 0 gpio 20
+    mov osr, pins
+    out null, 4
+    out x, 24
+poll:
+    mov osr, pins
+    out pc, 2
+read_seen:
+    mov isr, x
+    push noblock
+    irq set 0
+    jmp x!=y end_burst
+    irq set 1
+stop:
+    jmp stop
+end_burst:
+    wait 1 gpio 20
+.wrap

@@ -1,0 +1,12 @@
+# GBAカートリッジアダプタ（WeAct RP2350B）
+
+WeAct RP2350B Core Boardと数個の外部部品を使い、自作GBA ROMを実機で起動する試作です。
+
+初代DSのSlot-2で、**約15 MiB**の試験ROMと自作ゲームのSUNSET GLIDE（約14.5 MiB）の動作を確認済みです。GBA・GBA SPでの検証は今後の項目です。[ファームウェアと測定記録](firmware/README.md)・[残りの検証と機能追加](remaining-work.md)
+
+- [基板・組み立て・給電の実装ガイド](hardware/README.md)
+- [ファームウェアのビルドとROMの書き込み](firmware/README.md#ビルド)
+- [ライセンスと適用範囲](LICENSE.md)
+- [第三者の設計・依存コードの出典](THIRD_PARTY_NOTICES.md)
+
+ビルドには、利用権限のあるGBA起動ヘッダ用データ（156バイト）を別途用意します。[ビルド時の指定方法](firmware/README.md#ビルド)

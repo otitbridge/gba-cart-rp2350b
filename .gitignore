@@ -1,0 +1,10 @@
+.DS_Store
+*.kicad_prl
+
+/private-games/
+/build/
+/firmware/dist/
+*.gba
+*.uf2
+gba-boot-logo.bin
+__pycache__/
