@@ -92,6 +92,53 @@ python3 firmware/tools/write_rom.py build/glide/glide.gba  # 書き込みと照�
 
 ROMが大きいので、ビルド済みのROMは置いていない。`firmware/tools/check_glide.py build/glide/glide.gba` は、最初のVBlank待ちまでをUnicornで実行する。設定、フレーム0の転送、上下の帯（黒と文字だけ）、緑の状態表示を照合し、映像か音のデータを1バイト壊したROMで状態表示が赤になることを確かめる（DMAは検証スクリプト側で再現し、送り元がROMのときは送り元固定を無視する）。
 
+## リアルタイム3Dデモ（ISLAND ORBIT）
+
+低ポリゴンの島をカメラが周回する。RP2350Bのcore 0が頂点変換、透視投影、陰影、深度判定を行い、160×120・256色の画像を約30 fpsの間隔で描く。core 1とPIO・DMAがバス応答を続ける。GBA側はDMA3で画像を受け取り、Mode 4の裏ページへ転送し、VBlankで表示を切り替える。
+
+- **DRAW** はRP2350Bが1枚を描画した時間。単位はms。
+- **FPS** はタイマーで測った約1秒間に、GBA側で実際にページを切り替えた回数を毎秒値に換算したもの。
+- **ERR** は、フレーム番号またはチェックサムが一致せず表示を見送った転送の累計。転送中にRP2350Bが次のフレームを公開した場合は、次の機会に取り直す。
+
+ROMタイトル `WEACTISLAND` とゲームコード `ISLJ` で専用処理を有効にする。RP2350BはSRAMの2つのバッファを交互に使い、完成したフレームの番号を `0x3F000` に公開する。GBA側は照合に合格した画像だけを表示する。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-header.bin
+cmake -S firmware -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target gba_cart_test
+firmware/homebrew/island/build.sh build/island
+# DSから外し、SW1をUSB側にしてBOOTSELで接続
+picotool load -v build/gba_cart_test.uf2
+python3 firmware/tools/write_rom.py build/island/island.gba
+python3 firmware/tools/console.py /dev/cu.usbmodem2101 island
+```
+
+USBの `island` コマンドで生成フレーム数・描画時間・チェックサムを確認できる。実表示fpsと転送エラー数はDS側の画面で確認する。
+
+## 水面デモ（WEACTWATER）
+
+夕暮れの湖で、WeActのRP2350Bが約60回/秒、160走査線分の横スクロール値を生成する。
+GBA側はVBlank中にDMA3で値を取り込み、HBlankごとにDMA0で背景のスクロールを変える。
+Aボタンで波の表示を切り替えられる。左上の点は緑が波の表示中、黄色が停止中、赤がデータの更新待ち。
+
+ROMのタイトルとゲームコードで専用処理を有効にする。共有領域はROM空間のオフセット
+`0x3F000`。書き込み中は連番を奇数にし、GBA側は連番とチェックサムが一致した表を使う。
+通信はGBAからのROM読み出しだけなので、現行基板の配線で試せる。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-header.bin
+cmake -S firmware -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target gba_cart_test
+firmware/homebrew/water/build.sh build/water
+# DSから外し、SW1をUSB側にしてBOOTSELで接続
+picotool load -v -x build/gba_cart_test.uf2
+python3 firmware/tools/write_rom.py build/water/water.gba
+python3 firmware/tools/console.py /dev/cu.usbmodem2101 water
+```
+
+コンソールで `frames` と `checksum` の変化を確認できる。USB自己試験 `test` は波形の共有領域も照合する。
+以前の試験ROMに戻す場合は、その `.gba` を同じ `write_rom.py` で書き込む。
+
 ## 大容量ROM（約15 MiBまで）
 
 256 KiBより大きいROMは、大容量モードで動く。ROMの先頭256 KiB（A17〜A23がすべて0の読み出し）は、これまでどおり内蔵SRAMから返す。残りは、PIO2と2組目のDMAが、フラッシュのキャッシュを通さない窓から直接返す。

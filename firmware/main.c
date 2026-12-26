@@ -14,6 +14,9 @@
 #include "pico/bootrom.h"
 #include "tusb.h"
 #include "cart.pio.h"
+#include "island_protocol.h"
+#include "island_render.h"
+#include "water_protocol.h"
 
 #ifndef CART_AD_DRIVE
 #define CART_AD_DRIVE GPIO_DRIVE_STRENGTH_4MA
@@ -65,6 +68,8 @@ static bool usb_session;
 // the built-in test ROM when its header is valid. Firmware updates keep it.
 #define ROM_SLOT FLASH_PHYS(0x200000)
 static bool rom_from_slot;
+static bool water_demo;
+static bool island_demo;
 
 static bool header_valid(const uint8_t *image) {
     if (image[3] != 0xea || image[0xb2] != 0x96) return false;
@@ -448,6 +453,14 @@ static void init_bus(void) {
         rom_from_slot = large_rom;
     }
     memcpy(rom, large_rom ? LARGE_IMAGE : rom_from_slot ? ROM_SLOT : test_rom, sizeof rom);
+    water_demo = rom_from_slot && !large_rom &&
+                 memcmp(rom + 0xa0, WATER_HEADER_ID, sizeof WATER_HEADER_ID - 1) == 0;
+    island_demo = rom_from_slot && !large_rom &&
+                   memcmp(rom + 0xa0, ISLAND_HEADER_ID, sizeof ISLAND_HEADER_ID - 1) == 0;
+    if (island_demo) {
+        memset(rom + ISLAND_CONTROL_OFFSET, 0, sizeof(IslandControl));
+        island_init();
+    }
     if (large_rom) {
         set_flash_continuous();
         map_large_window();
@@ -672,6 +685,13 @@ static bool usb_test(void) {
          trace_ring[0] == 0 && trace_ring[1] == 0x63 &&
          trace_ring[2] == 0xffffff && trace_ring[3] == MARKER &&
          stamp_ring[0] <= stamp_ring[3] && stamp_ring[3] - stamp_ring[0] < 1000;
+    if (water_demo && ok) ok = check_burst(WATER_OFFSET / 2, sizeof(WaterFrame) / 2);
+    if (island_demo && ok) {
+        const IslandControl *control = (const IslandControl *)(rom + ISLAND_CONTROL_OFFSET);
+        unsigned offset = ISLAND_FRAME_OFFSET + (control->sequence & 1) * ISLAND_FRAME_STRIDE;
+        ok = check_burst(ISLAND_CONTROL_OFFSET / 2, sizeof *control / 2) &&
+             check_burst(offset / 2, sizeof(IslandFrame) / 2);
+    }
 
     force_input(RD, true);
     force_input(CS, true);
@@ -691,6 +711,52 @@ static void __no_inline_not_in_flash_func(park_core0)(void) {
     for (;;) __wfe();
 }
 
+// A signed periodic wave with a parabolic quarter-wave approximation.
+static int water_wave(unsigned phase) {
+    unsigned half = phase & 127;
+    int magnitude = (int)(half * (128 - half));
+    return (phase & 128) ? -magnitude : magnitude;
+}
+
+static void publish_water_frame(unsigned frame) {
+    uint16_t scroll[WATER_LINES];
+    for (unsigned y = 0; y < WATER_LINES; ++y) {
+        unsigned depth = y < WATER_HORIZON ? 0 : y - WATER_HORIZON;
+        int waves = 2 * water_wave(5 * depth - 3 * frame) +
+                    water_wave(13 * depth + 5 * frame);
+        // The waves are small at the horizon and grow toward the foreground.
+        scroll[y] = (uint16_t)(WATER_CENTER + ((int)depth * waves >> 17));
+    }
+    uint16_t checksum = water_checksum(scroll);
+    volatile WaterFrame *out = (volatile WaterFrame *)(rom + WATER_OFFSET);
+    uint16_t sequence = (uint16_t)(2 * frame);
+    out->sequence = sequence | 1;
+    __dmb();
+    out->magic = WATER_MAGIC;
+    for (unsigned y = 0; y < WATER_LINES; ++y) out->scroll[y] = scroll[y];
+    out->checksum = checksum;
+    __dmb();
+    out->sequence = sequence;
+}
+
+static IslandFrame *island_frame(unsigned sequence) {
+    return (IslandFrame *)(rom + ISLAND_FRAME_OFFSET + (sequence & 1) * ISLAND_FRAME_STRIDE);
+}
+
+static void publish_island_frame(unsigned sequence) {
+    IslandFrame *out = island_frame(sequence);
+    uint32_t start = time_us_32();
+    island_render((uint8_t *)out->pixels, sequence);
+    uint32_t elapsed = time_us_32() - start;
+    out->sequence = (uint16_t)sequence;
+    out->render_us = (uint16_t)MIN(elapsed, UINT16_MAX);
+    out->checksum = island_checksum(out);
+    __dmb();  // DMA must see the complete inactive buffer before the selector changes.
+    volatile IslandControl *control = (volatile IslandControl *)(rom + ISLAND_CONTROL_OFFSET);
+    control->sequence = out->sequence;
+    control->magic = ISLAND_MAGIC;
+}
+
 int main(void) {
     raise_clock();
     init_bus();
@@ -700,12 +766,24 @@ int main(void) {
     static const uint8_t snapshot_s[] = {1, 2, 3, 4, 5, 6, 8, 20, 40, 60};
     uint next = 0;
     bool marker_saved = false;
+    uint32_t demo_due = time_us_32();
+    unsigned demo_frames = 0;
     for (;;) {
+        uint32_t now = time_us_32();
+        if ((water_demo || island_demo) && (int32_t)(now - demo_due) >= 0) {
+            if (island_demo) {
+                publish_island_frame(++demo_frames);
+                demo_due = now + 33486;  // one frame per two GBA refreshes
+            } else {
+                publish_water_frame(++demo_frames);
+                demo_due = now + 16743;
+            }
+        }
         if (tud_mounted()) usb_session = true;
         // Large ROM on the DS: from 2 s on, no core0 code may fetch from the
         // flash while the DMA reads it, so core0 stops here for good.
         if (large_rom && !usb_session && time_us_32() - ready_us >= 2000000) park_core0();
-        if (!usb_session && !large_rom) {
+        if (!usb_session && !large_rom && !water_demo && !island_demo) {
             if (!marker_saved && pio_interrupt_get(pio2, 1)) {
                 save_snapshot(0);
                 marker_saved = true;
@@ -717,6 +795,16 @@ int main(void) {
             }
         }
         int ch = getchar_timeout_us(0);
+        if (ch == 'w' && water_demo) {
+            const volatile WaterFrame *frame = (const volatile WaterFrame *)(rom + WATER_OFFSET);
+            printf("WEACT-WATER frames=%u seq=%u checksum=%04x\n",
+                   demo_frames, (unsigned)frame->sequence, (unsigned)frame->checksum);
+        }
+        if (ch == 'j' && island_demo) {
+            const IslandFrame *frame = island_frame(demo_frames);
+            printf("WEACT-ISLAND frames=%u render_us=%u checksum=%08lx\n",
+                   demo_frames, (unsigned)frame->render_us, (unsigned long)frame->checksum);
+        }
         if (ch == 'l') dump_logs();
         if (ch == 'i') printf("WEACT-GBA v6.3 rom=%lu offset=%06lx window=%06lx atrans=%03lx/%03lx/%03lx/%03lx mode=%s pick=%s source=%s title=%.12s hold_bus=%u ad_drive=%umA%s clk_sys=%lu qmi_timing=%08lx qmi_rfmt=%08lx qmi_rcmd=%08lx ready_us=%lu\n",
                               (unsigned long)rom_bytes, (unsigned long)large_phys, (unsigned long)large_virt,
@@ -732,7 +820,9 @@ int main(void) {
         if (ch == 't' && usb_session && !large_rom) {
             bool ok = usb_test();
             printf("USB bus test=%s\n", ok ? "PASS" : "FAIL");
-            if (ok) printf("snapshot=%s\n", save_snapshot(USB_TEST) ? "saved" : "full/error");
+            if (ok && !water_demo && !island_demo)
+                printf("snapshot=%s\n", save_snapshot(USB_TEST) ? "saved" : "full/error");
+            if (ok && (water_demo || island_demo)) puts("snapshot=skipped (graphics demo)");
             stop_trace();  // re-arm so the observer is not left parked at the marker
             pio_sm_clear_fifos(pio2, 0);
             restart_observer(log_marker());

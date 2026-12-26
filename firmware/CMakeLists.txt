@@ -5,6 +5,7 @@ project(gba_cart_test C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 add_executable(gba_cart_test main.c)
+target_sources(gba_cart_test PRIVATE island_render.c)
 # The whole firmware runs from SRAM, so an 8 MiB ROM can remap the XIP
 # address space; the built-in test ROM and the log region stay in the flash.
 pico_set_binary_type(gba_cart_test copy_to_ram)
