@@ -5,11 +5,16 @@ project(gba_cart_test C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 add_executable(gba_cart_test main.c)
-target_sources(gba_cart_test PRIVATE island_render.c)
+target_sources(gba_cart_test PRIVATE island_render.c island_metrics.c)
 # The whole firmware runs from SRAM, so an 8 MiB ROM can remap the XIP
 # address space; the built-in test ROM and the log region stay in the flash.
 pico_set_binary_type(gba_cart_test copy_to_ram)
 pico_generate_pio_header(gba_cart_test ${CMAKE_CURRENT_LIST_DIR}/cart.pio)
+set(CART_SYS_KHZ "300000" CACHE STRING "Cartridge firmware system clock in kHz")
+if(NOT CART_SYS_KHZ MATCHES "^(250000|300000)$")
+    message(FATAL_ERROR "CART_SYS_KHZ must be 250000 or 300000")
+endif()
+target_compile_definitions(gba_cart_test PRIVATE CART_SYS_KHZ=${CART_SYS_KHZ})
 target_compile_definitions(gba_cart_test PRIVATE PICO_PIO_USE_GPIO_BASE=1 PICO_HEAP_SIZE=0
     PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=0)
 target_link_libraries(gba_cart_test pico_stdlib hardware_vreg pico_multicore hardware_dma hardware_flash hardware_pio

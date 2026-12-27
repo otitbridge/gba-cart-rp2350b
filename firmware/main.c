@@ -10,11 +10,13 @@
 #include "hardware/vreg.h"
 #include "hardware/structs/qmi.h"
 #include "hardware/structs/busctrl.h"
+#include "hardware/structs/sio.h"
 #include "hardware/structs/pads_qspi.h"
 #include "pico/bootrom.h"
 #include "tusb.h"
 #include "cart.pio.h"
 #include "island_protocol.h"
+#include "island_metrics.h"
 #include "island_render.h"
 #include "water_protocol.h"
 
@@ -37,8 +39,12 @@
 #define CART_AD_SLEW_FAST 0
 #endif
 
+#ifndef CART_SYS_KHZ
+#define CART_SYS_KHZ 300000
+#endif
+
 enum { CS = 20, RD = 21, WR = 22, AD = 24, ROM_BITS = 18, ROM_SIZE = 1 << ROM_BITS,
-       MARKER = 0x1f00 / 2, SYS_KHZ = 300000, LOG_SIZE = 262144 };
+       MARKER = 0x1f00 / 2, LOG_SIZE = 262144 };
 extern const uint8_t test_rom[ROM_SIZE];
 // The PIO address prefix needs ROM_SIZE alignment. In .bss it would sort first
 // and push the rest of .bss past the end of SRAM, so it goes in the NOLOAD heap
@@ -70,6 +76,17 @@ static bool usb_session;
 static bool rom_from_slot;
 static bool water_demo;
 static bool island_demo;
+static bool island_load_demo;
+static bool island_profile_demo;
+static bool island_wide_demo;
+static bool island_textured_demo;
+static bool island_metrics_demo;
+static bool island_headroom_demo;
+static bool island_sram_demo;
+static bool island_dma_demo;
+static bool island_combined_demo;
+static bool island_fixed_dma_demo, island_dma_sweep_demo, island_draw_sweep_demo;
+static unsigned island_draw_level, island_draw_frame;
 
 static bool header_valid(const uint8_t *image) {
     if (image[3] != 0xea || image[0xb2] != 0x96) return false;
@@ -265,12 +282,104 @@ static void stop_trace(void) {
 }
 
 // Index after the newest complete pair, and the number of valid pairs.
+static uint trace_head(void) {
+    return ((uintptr_t)dma_hw->ch[stamp_dma].write_addr - (uintptr_t)stamp_ring) / 4 % RING;
+}
+
 static uint trace_end(uint *valid) {
-    uint end = ((uintptr_t)dma_hw->ch[stamp_dma].write_addr - (uintptr_t)stamp_ring) / 4 % RING;
+    uint end = trace_head();
     uint n = 0;
     for (uint i = 0; i < RING; ++i) n += trace_ring[i] != EMPTY && stamp_ring[i] != EMPTY;
     *valid = n;
     return end;
+}
+
+// The observer records the address of the first read in each /CS burst.
+// Requests are explicit, so ROM accesses outside the two reserved addresses
+// neither start a frame nor change the indicated target rate.
+enum { TIMING_BINS = 256, TIMING_SHIFT = 7 };
+typedef struct {
+    uint32_t bins[TIMING_BINS], maximum, sequence;
+} FrameTiming;
+
+static bool island_stability_demo, timing_running;
+static uint32_t timing_count;
+static FrameTiming draw_timing, publish_timing;
+#define TIMING_REPORT ((volatile IslandTimingReport *)(rom + ISLAND_TIMING_OUTPUT))
+
+static void timing_sample(FrameTiming *timing, uint32_t us, unsigned sequence) {
+    ++timing->bins[MIN(us >> TIMING_SHIFT, TIMING_BINS - 1)];
+    if (us > timing->maximum) {
+        timing->maximum = us;
+        timing->sequence = sequence;
+    }
+}
+
+static uint32_t timing_percentile(const FrameTiming *timing) {
+    if (!timing_count) return 0;
+    uint32_t rank = timing_count - timing_count / 1000;
+    for (unsigned i = 0; i < TIMING_BINS - 1; ++i) {
+        if (rank <= timing->bins[i]) return ((i + 1) << TIMING_SHIFT) - 1;
+        rank -= timing->bins[i];
+    }
+    return UINT32_MAX;  // Percentile reached the open-ended final bin.
+}
+
+static void timing_end(void) {
+    if (!timing_running) return;
+    timing_running = false;
+    TIMING_REPORT->count = timing_count;
+    TIMING_REPORT->draw_max = draw_timing.maximum;
+    TIMING_REPORT->draw_seq = draw_timing.sequence;
+    TIMING_REPORT->draw_p999 = timing_percentile(&draw_timing);
+    TIMING_REPORT->publish_max = publish_timing.maximum;
+    TIMING_REPORT->publish_seq = publish_timing.sequence;
+    TIMING_REPORT->publish_p999 = timing_percentile(&publish_timing);
+    TIMING_REPORT->sys_khz = clock_get_hz(clk_sys) / 1000;
+    __dmb();
+    TIMING_REPORT->ready = ISLAND_TIMING_READY;
+}
+
+static unsigned island_request(uint *cursor) {
+    uint end = trace_head();
+    unsigned rate = 0;
+    while (*cursor != end) {
+        uint32_t address = trace_ring[*cursor];
+        if (address == ISLAND_REQUEST_30 / 2) rate = 30;
+        if (address == ISLAND_REQUEST_60 / 2) rate = 60;
+        if (island_fixed_dma_demo || island_dma_sweep_demo) {
+            if (address == ISLAND_FIXED_DMA_ON / 2) island_gated_dma_set_enabled(true);
+            if (address == ISLAND_FIXED_DMA_OFF / 2) island_gated_dma_set_enabled(false);
+        }
+        if (island_headroom_demo && address >= ISLAND_HEADROOM_REQUEST / 2) {
+            unsigned offset = address - ISLAND_HEADROOM_REQUEST / 2;
+            unsigned level = offset / (ISLAND_HEADROOM_STEP / 2);
+            unsigned levels = island_dma_sweep_demo ? ISLAND_DMA_RATE_LEVELS : ISLAND_HEADROOM_LEVELS;
+            if (level < levels && offset % (ISLAND_HEADROOM_STEP / 2) == 0)
+                island_work_set_level(level);
+        }
+        if (island_draw_sweep_demo && address >= ISLAND_DRAW_REQUEST / 2) {
+            unsigned offset = address - ISLAND_DRAW_REQUEST / 2;
+            unsigned level = offset / (ISLAND_HEADROOM_STEP / 2);
+            if (level < ISLAND_DRAW_LEVELS && offset % (ISLAND_HEADROOM_STEP / 2) == 0) {
+                island_draw_level = level;
+                island_draw_frame = 0;
+            }
+        }
+        if (island_stability_demo && address == ISLAND_TIMING_BEGIN / 2 && !timing_running) {
+            TIMING_REPORT->ready = 0;
+            timing_count = 0;
+            memset(&draw_timing, 0, sizeof draw_timing);
+            memset(&publish_timing, 0, sizeof publish_timing);
+            timing_running = true;
+        }
+        if (island_stability_demo && address == ISLAND_TIMING_END / 2) {
+            timing_end();
+            rate = 0;
+        }
+        *cursor = (*cursor + 1) % RING;
+    }
+    return rate;
 }
 
 // At 300 MHz the boot ROM's flash timing would be too fast. Keep the serial
@@ -337,21 +446,121 @@ static void raise_clock(void) {
     set_flash_timing();
     vreg_set_voltage(VREG_VOLTAGE_1_20);
     busy_wait_us_32(2000);
-    hard_assert(set_sys_clock_khz(SYS_KHZ, false));
+    hard_assert(set_sys_clock_khz(CART_SYS_KHZ, false));
 }
 
 // While /CS is high, core1 presents the word at the address on the bus so the
 // first word of a burst is valid early. The DMA reply to the latched request
 // (PIO1) always lands after any late core1 write, so it has the final say.
-static void __not_in_flash_func(prefetch_idle)(void) {
+static inline __attribute__((always_inline)) void prefetch_loop(bool measure) {
     uint prepared = UINT32_MAX;
+    uint32_t count = 0, cycles = 0, sequence = 0;
     for (;;) {
         if (!gpio_get(CS)) continue;
         uint index = (uint)(gpio_get_all64() >> AD) & (ROM_SIZE / 2 - 1);
         if (index == prepared || !gpio_get(CS)) continue;
+        uint32_t start = 0;
+        if (measure) {
+            start = sio_hw->mtime;
+            __compiler_memory_barrier();
+        }
         pio0->txf[1] = ((const uint16_t *)rom)[index];
+        if (measure) {
+            cycles += sio_hw->mtime - start;
+            // Batch the cross-core SRAM writes, after feeding the FIFO.
+            if ((++count & 15) == 0) {
+                island_prefetch_stats.sequence = ++sequence;
+                __dmb();
+                island_prefetch_stats.count = count;
+                island_prefetch_stats.cycles = cycles;
+                __dmb();
+                island_prefetch_stats.sequence = ++sequence;
+            }
+        }
         prepared = index;
     }
+}
+
+static void __not_in_flash_func(prefetch_idle)(void) {
+    prefetch_loop(false);
+}
+
+static void __not_in_flash_func(prefetch_measured)(void) {
+    prefetch_loop(true);
+}
+
+static inline __attribute__((always_inline)) void run_headroom(bool sram, unsigned scratch_offset, bool fixed_dma) {
+    uint prepared = UINT32_MAX;
+    uint32_t polls = 0, count = 0, cycles = 0, sequence = 0;
+    uint32_t work = 0, work_cycles = 0, state = 1;
+    unsigned index_work = 0;
+    volatile uint32_t *scratch = (volatile uint32_t *)(rom + scratch_offset);
+    enum { SCRATCH_WORDS = ISLAND_SRAM_WORK_BYTES / sizeof(uint32_t) };
+    for (;;) {
+        if (gpio_get(CS)) {
+            uint index = (uint)(gpio_get_all64() >> AD) & (ROM_SIZE / 2 - 1);
+            if (index != prepared && gpio_get(CS)) {
+                uint32_t start = sio_hw->mtime;
+                __compiler_memory_barrier();
+                pio0->txf[1] = ((const uint16_t *)rom)[index];
+                cycles += sio_hw->mtime - start;
+                ++count;
+                prepared = index;
+            }
+        }
+        unsigned level = island_work_level;
+        if (level) {
+            unsigned rounds = fixed_dma ? (512u << (level - 1)) : (1u << (2 * level - 1));
+            uint32_t start = sio_hw->mtime;
+            unsigned remaining = rounds;
+            if (sram) {
+                // Follow consecutive words across the four striped banks.
+                // Volatile accesses guarantee a 32-bit load and store per round.
+                do {
+                    uint32_t value = scratch[index_work];
+                    scratch[index_work] = value + 1;
+                    index_work = (index_work + 1) & (SCRATCH_WORDS - 1);
+                } while (--remaining);
+            } else {
+                // One round is a dependent multiply/add, decrement and branch.
+                __asm__ volatile(
+                    "1: mla %[state], %[state], %[factor], %[bias]\n"
+                    "subs %[remaining], %[remaining], #1\n"
+                    "bne 1b"
+                    : [state] "+&r"(state), [remaining] "+&r"(remaining)
+                    : [factor] "r"(1664525u), [bias] "r"(1013904223u)
+                    : "cc", "memory");
+            }
+            work_cycles += sio_hw->mtime - start;
+            work += rounds;
+        }
+        if ((++polls & 255) == 0) {
+            island_prefetch_stats.sequence = ++sequence;
+            __dmb();
+            island_prefetch_stats.count = count;
+            island_prefetch_stats.cycles = cycles;
+            island_prefetch_stats.work_rounds = work;
+            island_prefetch_stats.work_cycles = work_cycles;
+            __dmb();
+            island_prefetch_stats.sequence = ++sequence;
+        }
+    }
+}
+
+static void __not_in_flash_func(prefetch_headroom)(void) {
+    run_headroom(false, 0, false);
+}
+
+static void __not_in_flash_func(prefetch_sram)(void) {
+    run_headroom(true, ISLAND_SRAM_WORK_OFFSET, false);
+}
+
+static void __not_in_flash_func(prefetch_combined)(void) {
+    run_headroom(true, ISLAND_COMBINED_CPU_OFFSET, false);
+}
+
+static void __not_in_flash_func(prefetch_fixed_dma)(void) {
+    run_headroom(true, ISLAND_COMBINED_CPU_OFFSET, true);
 }
 
 static uint observer_offset;
@@ -457,9 +666,46 @@ static void init_bus(void) {
                  memcmp(rom + 0xa0, WATER_HEADER_ID, sizeof WATER_HEADER_ID - 1) == 0;
     island_demo = rom_from_slot && !large_rom &&
                    memcmp(rom + 0xa0, ISLAND_HEADER_ID, sizeof ISLAND_HEADER_ID - 1) == 0;
+    island_load_demo = rom_from_slot && !large_rom &&
+                        memcmp(rom + 0xa0, ISLAND_LOAD_HEADER_ID, sizeof ISLAND_LOAD_HEADER_ID - 1) == 0;
+    island_profile_demo = rom_from_slot && !large_rom &&
+                          memcmp(rom + 0xa0, ISLAND_PROFILE_HEADER_ID, sizeof ISLAND_PROFILE_HEADER_ID - 1) == 0;
+    island_wide_demo = rom_from_slot && !large_rom &&
+                       memcmp(rom + 0xa0, ISLAND_WIDE_HEADER_ID, sizeof ISLAND_WIDE_HEADER_ID - 1) == 0;
+    island_profile_demo |= island_wide_demo;
+    island_demo |= island_load_demo || island_profile_demo;
+    island_sram_demo = island_wide_demo && rom[0xbc] == ISLAND_SRAM_ROM_VERSION;
+    island_stability_demo = island_wide_demo && rom[0xbc] == ISLAND_STABILITY_ROM_VERSION;
+    island_draw_sweep_demo = island_stability_demo ||
+                            (island_wide_demo && rom[0xbc] == ISLAND_DRAW_SWEEP_ROM_VERSION);
+    if (island_stability_demo) TIMING_REPORT->ready = 0;
+    island_fixed_dma_demo = island_draw_sweep_demo ||
+                            (island_wide_demo && rom[0xbc] == ISLAND_FIXED_DMA_ROM_VERSION);
+    island_combined_demo = island_fixed_dma_demo ||
+                           (island_wide_demo && rom[0xbc] == ISLAND_COMBINED_ROM_VERSION);
+    island_dma_sweep_demo = island_wide_demo &&
+                            (rom[0xbc] == ISLAND_DMA_SWEEP_ROM_VERSION ||
+                             rom[0xbc] == ISLAND_DMA_BOUNDARY_ROM_VERSION);
+    island_dma_demo = island_combined_demo || island_dma_sweep_demo || (island_wide_demo && rom[0xbc] == ISLAND_DMA_ROM_VERSION);
+    island_headroom_demo = island_sram_demo || island_dma_demo ||
+                           (island_wide_demo && rom[0xbc] == ISLAND_HEADROOM_ROM_VERSION);
+    island_metrics_demo = island_headroom_demo || (island_wide_demo && rom[0xbc] == ISLAND_METRICS_ROM_VERSION);
+    bool island_boat_demo = island_metrics_demo || (island_wide_demo && rom[0xbc] == ISLAND_BOAT_ROM_VERSION);
+    island_textured_demo = island_boat_demo || (island_wide_demo && rom[0xbc] == ISLAND_TEXTURED_ROM_VERSION);
     if (island_demo) {
         memset(rom + ISLAND_CONTROL_OFFSET, 0, sizeof(IslandControl));
-        island_init();
+        IslandScene scene = island_wide_demo && rom[0xbc] == ISLAND_DENSE_ROM_VERSION ?
+                            ISLAND_DENSE : ISLAND_COARSE;
+        if (island_textured_demo) scene = ISLAND_TEXTURED;
+        if (island_boat_demo) scene = ISLAND_BOAT;
+        island_init(scene);
+    }
+    if (island_metrics_demo) memset(rom + ISLAND_BUS_STATS_OFFSET, 0, sizeof(IslandBusStats));
+    if (island_sram_demo) memset(rom + ISLAND_SRAM_WORK_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
+    if (island_combined_demo) memset(rom + ISLAND_COMBINED_CPU_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
+    if (island_dma_demo) {
+        memset(rom + ISLAND_SRAM_WORK_OFFSET, 0x9d, ISLAND_SRAM_WORK_BYTES);
+        memset(rom + ISLAND_DMA_WORK_DEST, 0, sizeof(uint32_t));
     }
     if (large_rom) {
         set_flash_continuous();
@@ -526,7 +772,18 @@ static void init_bus(void) {
     }
     // The cores must not delay the DMA that feeds the bus (SRAM, PIO FIFOs).
     busctrl_hw->priority = BUSCTRL_BUS_PRIORITY_DMA_W_BITS | BUSCTRL_BUS_PRIORITY_DMA_R_BITS;
-    multicore_launch_core1(prefetch_idle);
+    if (island_metrics_demo) {
+        if (island_dma_demo)
+            island_dma_work_start((const uint32_t *)(rom + ISLAND_SRAM_WORK_OFFSET),
+                                  (uint32_t *)(rom + ISLAND_DMA_WORK_DEST), island_fixed_dma_demo || island_dma_sweep_demo,
+                                  island_dma_sweep_demo);
+        island_metrics_start();
+        multicore_launch_core1(island_fixed_dma_demo ? prefetch_fixed_dma :
+                               island_combined_demo ? prefetch_combined : island_sram_demo ? prefetch_sram :
+                               island_headroom_demo && !island_dma_demo ? prefetch_headroom : prefetch_measured);
+    } else {
+        multicore_launch_core1(prefetch_idle);
+    }
     if (!large_rom) {
         trace_dma = dma_claim_unused_channel(true);
         stamp_dma = dma_claim_unused_channel(true);
@@ -688,9 +945,78 @@ static bool usb_test(void) {
     if (water_demo && ok) ok = check_burst(WATER_OFFSET / 2, sizeof(WaterFrame) / 2);
     if (island_demo && ok) {
         const IslandControl *control = (const IslandControl *)(rom + ISLAND_CONTROL_OFFSET);
-        unsigned offset = ISLAND_FRAME_OFFSET + (control->sequence & 1) * ISLAND_FRAME_STRIDE;
+        unsigned offset = island_frame_offset(control->sequence, island_wide_demo);
+        unsigned bytes = island_load_demo ? sizeof(IslandLoadFrame) : sizeof(IslandFrame);
+        if (island_profile_demo) bytes = sizeof(IslandProfileFrame);
+        if (island_wide_demo) bytes = sizeof(IslandWideFrame);
         ok = check_burst(ISLAND_CONTROL_OFFSET / 2, sizeof *control / 2) &&
-             check_burst(offset / 2, sizeof(IslandFrame) / 2);
+             check_burst(offset / 2, bytes / 2);
+    }
+    if (island_profile_demo && ok) {
+        stop_trace();
+        pio_sm_clear_fifos(pio2, 0);
+        restart_observer(UINT32_MAX);
+        arm_trace();
+        uint cursor = 0;
+        ok = check_burst(ISLAND_REQUEST_30 / 2, 1) && island_request(&cursor) == 30 &&
+             check_burst(ISLAND_REQUEST_60 / 2, 1) && island_request(&cursor) == 60 &&
+             island_request(&cursor) == 0;
+        if (island_draw_sweep_demo && ok) {
+            ok = check_burst((ISLAND_DRAW_REQUEST + 8 * ISLAND_HEADROOM_STEP) / 2, 1);
+            (void)island_request(&cursor);
+            ok = ok && island_draw_level == 8;
+            bool reset = check_burst(ISLAND_DRAW_REQUEST / 2, 1);
+            (void)island_request(&cursor);
+            ok = ok && reset && island_draw_level == 0;
+        }
+        if (island_headroom_demo && ok) {
+            uint32_t previous_level = island_work_level;
+            bool gated_dma = island_fixed_dma_demo || island_dma_sweep_demo;
+            bool previous_dma = gated_dma && island_gated_dma_set_enabled(true);
+            unsigned test_level = island_dma_sweep_demo ? 1 : island_dma_demo && !island_combined_demo ? ISLAND_HEADROOM_LEVELS - 1 : 3;
+            uint32_t rounds = island_prefetch_stats.work_rounds;
+            uint32_t dma_count = island_dma_demo ? island_dma_work_count() : 0;
+            unsigned cpu_offset = island_combined_demo ? ISLAND_COMBINED_CPU_OFFSET : ISLAND_SRAM_WORK_OFFSET;
+            const volatile uint32_t *scratch = (const volatile uint32_t *)(rom + cpu_offset);
+            bool cpu_sram = island_sram_demo || island_combined_demo;
+            uint32_t scratch_before = cpu_sram ? *scratch : 0;
+            ok = check_burst((ISLAND_HEADROOM_REQUEST + test_level * ISLAND_HEADROOM_STEP) / 2, 1);
+            (void)island_request(&cursor);
+            // At 2,048 SRAM pairs per poll, publishing 256 polls can take
+            // longer than the legacy self-test's 3 ms wait.
+            if (island_fixed_dma_demo) {
+                uint32_t start = time_us_32();
+                while (island_prefetch_stats.work_rounds == rounds &&
+                       time_us_32() - start < 50000) tight_loop_contents();
+            } else {
+                busy_wait_us_32(3000);
+            }
+            ok = ok && island_work_level == test_level;
+            if (island_dma_demo) {
+                const volatile uint32_t *dest = (const volatile uint32_t *)(rom + ISLAND_DMA_WORK_DEST);
+                ok = ok && island_dma_work_count() != dma_count && *dest == 0x9d9d9d9du &&
+                     check_burst(ISLAND_CONTROL_OFFSET / 2, sizeof(IslandControl) / 2);
+            } else {
+                ok = ok && island_prefetch_stats.work_rounds != rounds;
+            }
+            if (cpu_sram) ok = ok && island_prefetch_stats.work_rounds != rounds && *scratch != scratch_before;
+            island_work_set_level(previous_level);
+            if (gated_dma) island_gated_dma_set_enabled(previous_dma);
+        }
+    }
+    if (island_metrics_demo && ok) {
+        ok = check_burst(ISLAND_BUS_STATS_OFFSET / 2, sizeof(IslandBusStats) / 2);
+        // With the real data drivers inhibited and /CS high, vary the
+        // address to exercise core 1's timed prefetch writes on hardware.
+        uint32_t count = island_prefetch_stats.count;
+        uint32_t cycles = island_prefetch_stats.cycles;
+        unsigned addresses = island_headroom_demo ? 512 : 32;
+        for (unsigned address = 0; address < addresses; ++address) {
+            for (unsigned bit = 0; bit < 5; ++bit) force_input(AD + bit, (address >> bit) & 1);
+            busy_wait_us_32(5);
+        }
+        ok = ok && island_prefetch_stats.count - count >= 16 &&
+             island_prefetch_stats.cycles != cycles;
     }
 
     force_input(RD, true);
@@ -739,23 +1065,75 @@ static void publish_water_frame(unsigned frame) {
     out->sequence = sequence;
 }
 
-static IslandFrame *island_frame(unsigned sequence) {
-    return (IslandFrame *)(rom + ISLAND_FRAME_OFFSET + (sequence & 1) * ISLAND_FRAME_STRIDE);
+static IslandFrameHeader *island_frame(unsigned sequence) {
+    return (IslandFrameHeader *)(rom + island_frame_offset(sequence, island_wide_demo));
 }
 
-static void publish_island_frame(unsigned sequence) {
-    IslandFrame *out = island_frame(sequence);
+static unsigned island_frame_words(void) {
+    return island_wide_demo ? ISLAND_WIDE_WORDS : ISLAND_WORDS;
+}
+
+typedef struct {
+    unsigned phase, peak_us, late;
+    uint32_t next_phase;
+} IslandLoad;
+
+static void publish_island_frame(unsigned sequence, uint32_t due, IslandLoad *load, unsigned target_fps) {
+    static const uint8_t passes_by_phase[] = {1, 4, 8, 12, 16, 20, 24, 28, 32};
+    IslandFrameHeader *out = island_frame(sequence);
+    uint32_t *pixels = (uint32_t *)(out + 1);
+    unsigned words = island_frame_words();
+    int width = island_wide_demo ? ISLAND_WIDE_WIDTH : ISLAND_WIDTH;
+    int height = island_wide_demo ? ISLAND_WIDE_HEIGHT : ISLAND_HEIGHT;
     uint32_t start = time_us_32();
-    island_render((uint8_t *)out->pixels, sequence);
+    unsigned passes = 1;
+    if (island_load_demo) {
+        if ((int32_t)(start - load->next_phase) >= 0) {
+            load->phase = (load->phase + 1) % count_of(passes_by_phase);
+            load->peak_us = load->late = 0;
+            load->next_phase = start + 12000000;
+        }
+        passes = passes_by_phase[load->phase];
+    }
+    unsigned frame = island_draw_sweep_demo ? island_draw_frame++ : sequence;
+    // Sweep other camera angles too. Present the original frame on the last pass.
+    for (unsigned pass = passes; pass > 0; --pass)
+        island_render((uint8_t *)pixels, frame + 13 * (pass - 1), width, height, island_draw_level);
     uint32_t elapsed = time_us_32() - start;
     out->sequence = (uint16_t)sequence;
     out->render_us = (uint16_t)MIN(elapsed, UINT16_MAX);
-    out->checksum = island_checksum(out);
+    out->checksum = island_frame_checksum(out, pixels, words);
+    if (island_load_demo) {
+        load->peak_us = MAX(load->peak_us, out->render_us);
+        load->late += (int32_t)(time_us_32() - due) > ISLAND_PERIOD_US;
+        IslandLoadStats *stats = (IslandLoadStats *)(pixels + words);
+        *stats = (IslandLoadStats){out->sequence, (uint16_t)passes,
+                                   (uint16_t)load->peak_us, (uint16_t)load->late, 0};
+        stats->checksum = island_load_checksum(stats, out->checksum);
+    }
+    if (island_profile_demo) {
+        IslandProfileStats *stats = (IslandProfileStats *)(pixels + words);
+        unsigned profile = target_fps;
+        if (island_draw_sweep_demo) profile |= (island_draw_level + 1) << ISLAND_DRAW_LEVEL_SHIFT;
+        *stats = (IslandProfileStats){out->sequence, (uint16_t)profile, 0};
+        stats->checksum = island_profile_checksum(stats, out->checksum);
+    }
     __dmb();  // DMA must see the complete inactive buffer before the selector changes.
     volatile IslandControl *control = (volatile IslandControl *)(rom + ISLAND_CONTROL_OFFSET);
     control->sequence = out->sequence;
     control->magic = ISLAND_MAGIC;
+    if (island_metrics_demo) {
+        uint32_t published = time_us_32() - start;
+        island_metrics_frame(published);
+        if (timing_running) {
+            ++timing_count;
+            timing_sample(&draw_timing, elapsed, sequence);
+            timing_sample(&publish_timing, published, sequence);
+        }
+    }
 }
+
+#define ISLAND_METRICS_OUTPUT ((volatile IslandBusStats *)(rom + ISLAND_BUS_STATS_OFFSET))
 
 int main(void) {
     raise_clock();
@@ -767,13 +1145,20 @@ int main(void) {
     uint next = 0;
     bool marker_saved = false;
     uint32_t demo_due = time_us_32();
+    IslandLoad load = {.next_phase = demo_due + 12000000};
     unsigned demo_frames = 0;
+    uint request_cursor = 0;
+    if (island_profile_demo) publish_island_frame(++demo_frames, demo_due, &load, 30);
     for (;;) {
         uint32_t now = time_us_32();
-        if ((water_demo || island_demo) && (int32_t)(now - demo_due) >= 0) {
+        if (island_metrics_demo) island_metrics_poll(now, ISLAND_METRICS_OUTPUT);
+        if (island_profile_demo) {
+            unsigned rate = island_request(&request_cursor);
+            if (rate) publish_island_frame(++demo_frames, now, &load, rate);
+        } else if ((water_demo || island_demo) && (int32_t)(now - demo_due) >= 0) {
             if (island_demo) {
-                publish_island_frame(++demo_frames);
-                demo_due = now + 33486;  // one frame per two GBA refreshes
+                publish_island_frame(++demo_frames, demo_due, &load, 30);
+                demo_due = now + ISLAND_PERIOD_US;  // one frame per two GBA refreshes
             } else {
                 publish_water_frame(++demo_frames);
                 demo_due = now + 16743;
@@ -801,9 +1186,39 @@ int main(void) {
                    demo_frames, (unsigned)frame->sequence, (unsigned)frame->checksum);
         }
         if (ch == 'j' && island_demo) {
-            const IslandFrame *frame = island_frame(demo_frames);
-            printf("WEACT-ISLAND frames=%u render_us=%u checksum=%08lx\n",
+            const IslandFrameHeader *frame = island_frame(demo_frames);
+            const uint32_t *stats = (const uint32_t *)(frame + 1) + island_frame_words();
+            printf("WEACT-ISLAND frames=%u render_us=%u checksum=%08lx",
                    demo_frames, (unsigned)frame->render_us, (unsigned long)frame->checksum);
+            if (island_load_demo) {
+                const IslandLoadStats *load_stats = (const IslandLoadStats *)stats;
+                printf(" passes=%u peak_us=%u late=%u", (unsigned)load_stats->passes,
+                       (unsigned)load_stats->peak_us, (unsigned)load_stats->late);
+            }
+            if (island_profile_demo)
+                printf(" target_fps=%u", (unsigned)((const IslandProfileStats *)stats)->target_fps);
+            printf(" triangles=%u texture=%s", island_face_count(), island_textured_demo ? "on" : "off");
+            puts("");
+        }
+        if (ch == 'u' && island_metrics_demo) {
+            const volatile IslandBusStats *report = ISLAND_METRICS_OUTPUT;
+            printf("WEACT-METRICS window_us=%lu prefetch_hz=%lu c0=%u c1=%u invalid=%u",
+                   (unsigned long)report->window_us, (unsigned long)report->prefetch_hz,
+                   (unsigned)report->core0_permille, (unsigned)report->core1_permille,
+                   (unsigned)report->invalid_samples);
+            printf(" contested=%u/%u/%u/%u stall=%u/%u/%u/%u",
+                   (unsigned)report->contested[0], (unsigned)report->contested[1],
+                   (unsigned)report->contested[2], (unsigned)report->contested[3],
+                   (unsigned)report->stalled[0], (unsigned)report->stalled[1],
+                   (unsigned)report->stalled[2], (unsigned)report->stalled[3]);
+            if (island_headroom_demo)
+                printf(" mode=%s level=%u work_hz=%lu work=%u",
+                       island_draw_sweep_demo ? "draw-sweep" : island_dma_sweep_demo ? "dma-sweep" : island_fixed_dma_demo ? "fixed-dma" : island_combined_demo ? "combined" : island_dma_demo ? "dma" :
+                       island_sram_demo ? "sram" : "register",
+                       (unsigned)report->work_level,
+                       (unsigned long)report->work_hz, (unsigned)report->work_permille);
+            if (island_combined_demo) printf(" cpu_work_hz=%lu", (unsigned long)report->cpu_work_hz);
+            puts("");
         }
         if (ch == 'l') dump_logs();
         if (ch == 'i') printf("WEACT-GBA v6.3 rom=%lu offset=%06lx window=%06lx atrans=%03lx/%03lx/%03lx/%03lx mode=%s pick=%s source=%s title=%.12s hold_bus=%u ad_drive=%umA%s clk_sys=%lu qmi_timing=%08lx qmi_rfmt=%08lx qmi_rcmd=%08lx ready_us=%lu\n",
@@ -827,6 +1242,7 @@ int main(void) {
             pio_sm_clear_fifos(pio2, 0);
             restart_observer(log_marker());
             arm_trace();
+            request_cursor = 0;
         }
         tight_loop_contents();
     }

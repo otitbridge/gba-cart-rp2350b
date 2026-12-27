@@ -8,9 +8,13 @@ enum {
     ISLAND_REEF = 48, ISLAND_SAND = 56, ISLAND_GRASS = 64, ISLAND_ROCK = 72,
     ISLAND_LEAF = 80, ISLAND_BARK = 88, ISLAND_STONE = 96,
     ISLAND_RED = 104, ISLAND_LANTERN = 112,
+    ISLAND_SHADOW = 120, ISLAND_WAKE = 121, ISLAND_SAIL = 128,
 };
 
-void island_init(void);
-void island_render(uint8_t *pixels, unsigned frame);
+typedef enum { ISLAND_COARSE, ISLAND_DENSE, ISLAND_TEXTURED, ISLAND_BOAT } IslandScene;
+
+void island_init(IslandScene scene);
+unsigned island_face_count(void);
+void island_render(uint8_t *pixels, unsigned frame, int width, int height, unsigned terrain_eighths);
 
 #endif
