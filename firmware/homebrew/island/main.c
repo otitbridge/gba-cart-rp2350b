@@ -2,6 +2,12 @@
 #include <stdint.h>
 #include "island_protocol.h"
 #include "island_render.h"
+#ifdef NEON_VELOCITY
+#include "neon.h"
+#include "neon_palette.h"
+static unsigned race_keys;
+static bool telemetry;
+#endif
 
 #define REG16(address) (*(volatile uint16_t *)(address))
 #define REG32(address) (*(volatile uint32_t *)(address))
@@ -486,8 +492,12 @@ _Static_assert(FRAME_WORDS % 8 == 0, "wide checksum reads eight words at a time"
 extern uint32_t island_wide_pixel_checksum(const volatile uint32_t *pixels, unsigned words, uint32_t seed);
 
 static inline void request_island(unsigned rate) {
+#ifdef NEON_VELOCITY
+    if (rate) (void)REG16(0x08000000 + NEON_REQUEST + race_keys * NEON_STEP);
+#else
     if (rate == 60) (void)REG16(0x08000000 + ISLAND_REQUEST_60);
     else if (rate == 30) (void)REG16(0x08000000 + ISLAND_REQUEST_30);
+#endif
 }
 #endif
 
@@ -840,7 +850,11 @@ static IWRAM void display(void) {
     uint32_t stage_since = since, measured_since = since, last_refresh = since;
     uint32_t refresh_count = 0, stage_flips = 0, start_errors = 0, start_missed = 0;
 #else
+#ifdef NEON_VELOCITY
+    unsigned target = 60, active = 0;
+#else
     unsigned target = 30, active = 0;
+#endif
 #endif
     uint16_t displayed = 0;
     uint32_t missed = 0;
@@ -1059,6 +1073,12 @@ static IWRAM void display(void) {
         }
         last_refresh = frame_start;
 #else
+#ifdef NEON_VELOCITY
+        race_keys = ~keys & 1023;
+        if ((race_keys & 4) && !a_was_down) telemetry = !telemetry;
+        a_was_down = (race_keys & 4) != 0;
+        DISPCNT = (MODE4 & ~(1 << 12)) | (telemetry << 12) | (page << 4);
+#else
         bool a_down = !(keys & 1);
         if (a_down && !a_was_down) {
             target = target == 30 ? 60 : 30;
@@ -1076,6 +1096,7 @@ static IWRAM void display(void) {
 #endif
         }
         a_was_down = a_down;
+#endif
 #endif
 #ifdef ISLAND_METRICS
         bool b_down = !(keys & 2);
@@ -1183,6 +1204,12 @@ int main(void) {
     BG2PB = BG2PC = 0;
     BG2X = BG2Y = 0;
     set_palette();
+#ifdef NEON_VELOCITY
+    for (unsigned i = 0; i < 192; i++) {
+        uint32_t c = neon_rgb(i);
+        PALETTE[i] = rgb(c >> 19, (c >> 11) & 31, (c >> 3) & 31);
+    }
+#endif
 #ifdef ISLAND_WIDE
     init_hud();
 #endif

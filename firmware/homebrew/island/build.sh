@@ -8,6 +8,13 @@ code=ISLJ
 version=0
 limit=$((0x30000))
 case "${2:-}" in
+--neon)
+    name=neon-velocity
+    title=NEONVELOCITY
+    code=NVLJ
+    limit=$((0x28000))
+    set -- -DISLAND_PROFILE=1 -DISLAND_WIDE=1 -DISLAND_DIRECT=1 -DNEON_VELOCITY=1 "$here/wide_checksum.S"
+    ;;
 --load)
     name=island-load
     title=WEACTLOAD3D
@@ -109,7 +116,7 @@ case "${2:-}" in
     set --
     ;;
 *)
-    printf 'Usage: %s [output directory] [--load|--profile|--wide|--direct|--dense|--texture|--boat|--metrics|--headroom|--sram|--dma|--combined|--sweep|--sram-sweep|--dma-sweep|--dma-diagnose|--dma-boundary|--draw-sweep|--draw-endurance|--stability|--clock-compare]\n' "$0" >&2
+    printf 'Usage: %s [output directory] [--neon|--load|--profile|--wide|--direct|--dense|--texture|--boat|--metrics|--headroom|--sram|--dma|--combined|--sweep|--sram-sweep|--dma-sweep|--dma-diagnose|--dma-boundary|--draw-sweep|--draw-endurance|--stability|--clock-compare]\n' "$0" >&2
     exit 2
     ;;
 esac

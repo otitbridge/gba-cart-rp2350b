@@ -9,9 +9,9 @@ import tty
 
 parser = argparse.ArgumentParser()
 parser.add_argument("port", help="WeAct USB CDC callout device")
-parser.add_argument("action", choices=["info", "water", "island", "island-bus", "logs", "test", "timing", "replay", "seq", "clk150", "clk250", "clk300", "obs_on", "obs_off", "pairs", "prio_on", "prio_off", "stress", "xip", "large", "large_narrow"])
+parser.add_argument("action", choices=["neon-bench", "info", "water", "island", "island-bus", "logs", "test", "timing", "replay", "seq", "clk150", "clk250", "clk300", "obs_on", "obs_off", "pairs", "prio_on", "prio_off", "stress", "xip", "large", "large_narrow"])
 args = parser.parse_args()
-command, end = {"info": (b"i", b"WEACT-GBA"), "water": (b"w", b"WEACT-WATER"), "logs": (b"l", b"END records="),
+command, end = {"neon-bench": (b"n", b"NEON-BENCH"), "info": (b"i", b"WEACT-GBA"), "water": (b"w", b"WEACT-WATER"), "logs": (b"l", b"END records="),
                 "island": (b"j", b"WEACT-ISLAND"), "island-bus": (b"u", b"WEACT-METRICS"),
                 "replay": (b"r", b"END replay"), "seq": (b"s", b"END seq"), "clk150": (b"1", b" Hz"), "clk250": (b"2", b" Hz"), "clk300": (b"3", b" Hz"), "obs_on": (b"o", b" Hz"), "obs_off": (b"f", b" Hz"), "pairs": (b"p", b" Hz"), "prio_on": (b"b", b" Hz"), "prio_off": (b"B", b" Hz"), "stress": (b"k", b"END stress"), "xip": (b"x", b"END xip"), "large": (b"L", b"END large"), "large_narrow": (b"W", b"END large"), "timing": (b"m", b"END timing"), "test": (b"t", b"snapshot=")}[args.action]
 fd = os.open(args.port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
@@ -24,7 +24,7 @@ try:
     termios.tcflush(fd, termios.TCIFLUSH)
     os.write(fd, command)
     received = bytearray()
-    deadline = time.monotonic() + (60 if args.action in ("xip", "large", "large_narrow") else 30 if args.action in ("replay", "stress") else 5)
+    deadline = time.monotonic() + (60 if args.action in ("neon-bench", "xip", "large", "large_narrow") else 30 if args.action in ("replay", "stress") else 5)
     while time.monotonic() < deadline:
         if not select.select([fd], [], [], 0.2)[0]:
             continue

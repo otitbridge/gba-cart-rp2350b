@@ -18,6 +18,12 @@
 #include "island_protocol.h"
 #include "island_metrics.h"
 #include "island_render.h"
+#ifdef NEON_VELOCITY
+#include "neon.h"
+_Static_assert(ISLAND_WIDE_OFFSET + ISLAND_WIDE_STRIDE + sizeof(IslandWideFrame) <= NEON_REQUEST &&
+               NEON_REQUEST + 1024 * NEON_STEP <= ISLAND_REQUEST_30, "input window overlaps frame protocol");
+static unsigned neon_buttons;
+#endif
 #include "water_protocol.h"
 
 #ifndef CART_AD_DRIVE
@@ -345,6 +351,13 @@ static unsigned island_request(uint *cursor) {
     unsigned rate = 0;
     while (*cursor != end) {
         uint32_t address = trace_ring[*cursor];
+#ifdef NEON_VELOCITY
+        unsigned command = address - NEON_REQUEST / 2;
+        if (command < 1024 * (NEON_STEP / 2) && command % (NEON_STEP / 2) == 0) {
+            neon_buttons = command / (NEON_STEP / 2);
+            rate = 60;
+        }
+#endif
         if (address == ISLAND_REQUEST_30 / 2) rate = 30;
         if (address == ISLAND_REQUEST_60 / 2) rate = 60;
         if (island_fixed_dma_demo || island_dma_sweep_demo) {
@@ -664,6 +677,11 @@ static void init_bus(void) {
     memcpy(rom, large_rom ? LARGE_IMAGE : rom_from_slot ? ROM_SLOT : test_rom, sizeof rom);
     water_demo = rom_from_slot && !large_rom &&
                  memcmp(rom + 0xa0, WATER_HEADER_ID, sizeof WATER_HEADER_ID - 1) == 0;
+#ifdef NEON_VELOCITY
+    island_wide_demo = rom_from_slot && !large_rom && !memcmp(rom + 0xa0, NEON_ID, 16);
+    island_demo = island_profile_demo = island_wide_demo;
+    if (island_demo) memset(rom + ISLAND_CONTROL_OFFSET, 0, sizeof(IslandControl));
+#else
     island_demo = rom_from_slot && !large_rom &&
                    memcmp(rom + 0xa0, ISLAND_HEADER_ID, sizeof ISLAND_HEADER_ID - 1) == 0;
     island_load_demo = rom_from_slot && !large_rom &&
@@ -700,6 +718,7 @@ static void init_bus(void) {
         if (island_boat_demo) scene = ISLAND_BOAT;
         island_init(scene);
     }
+#endif
     if (island_metrics_demo) memset(rom + ISLAND_BUS_STATS_OFFSET, 0, sizeof(IslandBusStats));
     if (island_sram_demo) memset(rom + ISLAND_SRAM_WORK_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
     if (island_combined_demo) memset(rom + ISLAND_COMBINED_CPU_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
@@ -961,6 +980,12 @@ static bool usb_test(void) {
         ok = check_burst(ISLAND_REQUEST_30 / 2, 1) && island_request(&cursor) == 30 &&
              check_burst(ISLAND_REQUEST_60 / 2, 1) && island_request(&cursor) == 60 &&
              island_request(&cursor) == 0;
+#ifdef NEON_VELOCITY
+        unsigned saved_buttons = neon_buttons;
+        ok = ok && check_burst((NEON_REQUEST + 0x325 * NEON_STEP) / 2, 1) &&
+             island_request(&cursor) == 60 && neon_buttons == 0x325;
+        neon_buttons = saved_buttons;
+#endif
         if (island_draw_sweep_demo && ok) {
             ok = check_burst((ISLAND_DRAW_REQUEST + 8 * ISLAND_HEADROOM_STEP) / 2, 1);
             (void)island_request(&cursor);
@@ -1079,10 +1104,17 @@ typedef struct {
 } IslandLoad;
 
 static void publish_island_frame(unsigned sequence, uint32_t due, IslandLoad *load, unsigned target_fps) {
+#ifndef NEON_VELOCITY
     static const uint8_t passes_by_phase[] = {1, 4, 8, 12, 16, 20, 24, 28, 32};
+#endif
     IslandFrameHeader *out = island_frame(sequence);
     uint32_t *pixels = (uint32_t *)(out + 1);
     unsigned words = island_frame_words();
+#ifdef NEON_VELOCITY
+    uint32_t start = time_us_32();
+    unsigned passes = 1;
+    neon_frame((uint8_t *)pixels, neon_buttons);
+#else
     int width = island_wide_demo ? ISLAND_WIDE_WIDTH : ISLAND_WIDTH;
     int height = island_wide_demo ? ISLAND_WIDE_HEIGHT : ISLAND_HEIGHT;
     uint32_t start = time_us_32();
@@ -1099,6 +1131,7 @@ static void publish_island_frame(unsigned sequence, uint32_t due, IslandLoad *lo
     // Sweep other camera angles too. Present the original frame on the last pass.
     for (unsigned pass = passes; pass > 0; --pass)
         island_render((uint8_t *)pixels, frame + 13 * (pass - 1), width, height, island_draw_level);
+#endif
     uint32_t elapsed = time_us_32() - start;
     out->sequence = (uint16_t)sequence;
     out->render_us = (uint16_t)MIN(elapsed, UINT16_MAX);
@@ -1185,6 +1218,25 @@ int main(void) {
             printf("WEACT-WATER frames=%u seq=%u checksum=%04x\n",
                    demo_frames, (unsigned)frame->sequence, (unsigned)frame->checksum);
         }
+#ifdef NEON_VELOCITY
+        if (ch == 'n' && usb_session && island_demo) {
+            // USB-only benchmark, independent of GBA refresh and bus traffic.
+            neon_buttons = 0;
+            unsigned peak = 0, slow = 0, sum = 0, draw_peak = 0;
+            for (unsigned i = 0; i < 3000; i++) {
+                uint32_t begin = time_us_32();
+                publish_island_frame(++demo_frames, begin, &load, 60);
+                unsigned us = time_us_32() - begin;
+                sum += us;
+                if (us > peak) peak = us;
+                if (us > 12000) ++slow;
+                unsigned draw = island_frame(demo_frames)->render_us;
+                if (draw > draw_peak) draw_peak = draw;
+            }
+            printf("NEON-BENCH frames=3000 draw_max_us=%u publish_avg_us=%u publish_max_us=%u over12ms=%u\n",
+                   draw_peak, sum / 3000, peak, slow);
+        }
+#endif
         if (ch == 'j' && island_demo) {
             const IslandFrameHeader *frame = island_frame(demo_frames);
             const uint32_t *stats = (const uint32_t *)(frame + 1) + island_frame_words();
@@ -1197,7 +1249,11 @@ int main(void) {
             }
             if (island_profile_demo)
                 printf(" target_fps=%u", (unsigned)((const IslandProfileStats *)stats)->target_fps);
+#ifdef NEON_VELOCITY
+            printf(" scene=NEON keys=%03x", neon_buttons);
+#else
             printf(" triangles=%u texture=%s", island_face_count(), island_textured_demo ? "on" : "off");
+#endif
             puts("");
         }
         if (ch == 'u' && island_metrics_demo) {
