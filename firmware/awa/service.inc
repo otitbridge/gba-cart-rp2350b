@@ -4,6 +4,11 @@ _Static_assert(VOICE_PCM + VOICE_PCM_MAX == VOICE_INPUT, "voice PCM window overl
 static bool voice_demo;
 #define VOICE_REPORT ((volatile VoiceReport *)(rom + VOICE_STATUS))
 
+#define VOICE_SAVE_REPORT ((volatile VoiceSaveReport *)(rom + VOICE_SAVE_STATUS))
+_Static_assert(VOICE_STATUS + sizeof(VoiceReport) <= VOICE_SAVE_STATUS, "voice report overlaps save report");
+_Static_assert(VOICE_SAVE_STATUS + sizeof(VoiceSaveReport) <= ROM_SIZE, "voice save report exceeds ROM");
+static bool voice_commit_text(const uint8_t *text, unsigned length);
+
 static void voice_play_request(const uint8_t *text, unsigned length, unsigned ticket) {
     volatile VoiceReport *report = VOICE_REPORT;
     report->state = VOICE_BUSY;
@@ -40,6 +45,21 @@ static void voice_poll(uint *cursor) {
                 for (unsigned i = 0; i < length; ++i) text[i] = report->text[i];
                 voice_play_request(text, length, ticket);
                 return; // the observer continued collecting reads while synthesizing
+            }
+        } else if (offset >= VOICE_SAVE && offset < VOICE_SAVE + 256 && (offset & 3u) == 0) {
+            volatile VoiceSaveReport *save = VOICE_SAVE_REPORT;
+            unsigned command = (offset - VOICE_SAVE) / 4;
+            unsigned ticket = command / 32;
+            unsigned length = command % 32;
+            if (save->magic == VOICE_SAVE_MAGIC && length <= VOICE_MAX_TEXT && ticket != save->ticket) {
+                uint8_t text[VOICE_MAX_TEXT];
+                for (unsigned i = 0; i < length; ++i) text[i] = report->text[i];
+                save->state = VOICE_SAVE_BUSY;
+                save->ticket = ticket;
+                bool ok = voice_commit_text(text, length);
+                __dmb();
+                save->state = ok ? VOICE_SAVE_DONE : VOICE_SAVE_ERROR;
+                return;
             }
         }
     }

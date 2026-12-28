@@ -8,6 +8,7 @@
 #define CART 0x08000000u
 #define VRAM ((volatile uint16_t *)0x06000000)
 #define REPORT ((const volatile VoiceReport *)(CART + VOICE_STATUS))
+#define SAVE_REPORT ((const volatile VoiceSaveReport *)(CART + VOICE_SAVE_STATUS))
 #define AUDIO ((int8_t *)0x02000000)
 #define IWRAM __attribute__((section(".iwram"),noinline))
 #define K(ch) ((ch) - 0x3040)
@@ -19,6 +20,8 @@ enum { BG=RGB(24,26,17), PAPER=RGB(27,29,20), INK=RGB(5,8,5),
 
 static uint8_t text[VOICE_MAX_TEXT];
 static unsigned length, row, col, page, ticket, errors, last_ms;
+enum { MENU = 6, SAVING, SAVED, LOADED, NO_SAVE, SAVE_ERROR, SAVE_UNAVAILABLE };
+static unsigned menu_item;
 static const uint8_t keys[2][5][10] = {
     {
         {K(U'あ'),K(U'か'),K(U'さ'),K(U'た'),K(U'な'),K(U'は'),K(U'ま'),K(U'や'),K(U'ら'),K(U'わ')},
@@ -84,7 +87,7 @@ static void vblank(void) {
 static IWRAM void command(unsigned offset) {
     (void)R16(CART + offset);
 }
-static IWRAM bool send_text(unsigned next) {
+static IWRAM bool stage_text(void) {
     for (unsigned i=0;i<length;++i) {
         unsigned offset=VOICE_INPUT+(i*128+text[i])*4;
         // Reissue only if the observer has not yet latched this character.
@@ -96,7 +99,6 @@ static IWRAM bool send_text(unsigned next) {
         return false;
 received:;
     }
-    command(VOICE_GO+(next*32+length)*4);
     return true;
 }
 static void start_audio(unsigned count) {
@@ -117,14 +119,37 @@ static void stop_audio(void) {
     R16(0x04000082)=0x0800;
 }
 
+static void load_greeting(void) {
+    length = sizeof voice_greeting;
+    for (unsigned i = 0; i < length; ++i) text[i] = voice_greeting[i];
+    row = col = page = 0;
+}
+
+static bool load_saved_text(void) {
+    if (SAVE_REPORT->magic != VOICE_SAVE_MAGIC || !SAVE_REPORT->has_save) return false;
+    unsigned count = SAVE_REPORT->length;
+    if (count > VOICE_MAX_TEXT) return false;
+    uint8_t saved[VOICE_MAX_TEXT];
+    for (unsigned i = 0; i < count; ++i) {
+        saved[i] = SAVE_REPORT->text[i];
+        if (saved[i] == 0 || saved[i] > 90) return false;
+    }
+    for (unsigned i = 0; i < count; ++i) text[i] = saved[i];
+    length = count;
+    return true;
+}
+
 static void show(unsigned state) {
     rect(0,0,240,160,BG);
     rect(0,0,240,37,PAPER);
     for (unsigned i=0;i<length;++i) kana(6+i%20*11,3+i/20*15,text[i],INK,true);
     rect(6,38,228,1,ACCENT);
-    label(7,44,"V2",ACCENT);
+    label(7,44,"V3",ACCENT);
     const char *status=state==1?"GENERATING":state==2?"PLAYING":state==3?"CHECK ROM":
-                       state==4?"ERROR":state==5?"STOPPED":"START TO SPEAK";
+                       state==4?"ERROR":state==5?"STOPPED":state==MENU?"TEXT MENU":
+                       state==SAVING?"SAVING":state==SAVED?"SAVED":state==LOADED?"LOADED":
+                       state==NO_SAVE?"NO SAVED TEXT":state==SAVE_ERROR?"SAVE ERROR":
+                       state==SAVE_UNAVAILABLE?"UPDATE FIRMWARE":"START TO SPEAK";
     label(41,44,status,INK);
     if (last_ms) {
         number(158,44,last_ms,4,INK);
@@ -133,7 +158,15 @@ static void show(unsigned state) {
     label(198,44,"ERR",INK);
     number(216,44,errors,3,INK);
     rect(6,53,228,1,ACCENT);
-    for (unsigned y=0;y<5;++y)
+    if (state == MENU) {
+        static const char *const items[] = {"SAVE TEXT", "LOAD TEXT", "RESET TO GREETING"};
+        for (unsigned i = 0; i < 3; ++i) {
+            unsigned y = 58 + 25 * i;
+            bool selected = i == menu_item;
+            rect(40,y,160,19,selected?ACCENT:PAPER);
+            label(55,y+7,items[i],selected?WHITE:INK);
+        }
+    } else for (unsigned y=0;y<5;++y)
         for (unsigned x=0;x<10;++x) {
             unsigned lx=7+x*23, ly=56+y*17;
             bool selected=x==col && y==row;
@@ -142,7 +175,8 @@ static void show(unsigned state) {
             kana(lx+4,ly+2,keys[page][y][x],selected?WHITE:INK,false);
         }
     rect(0,144,240,16,ACCENT);
-    label(7,150,"A ADD  B BACK  R KANA  L CLEAR  SEL HOME",WHITE);
+    label(7,150,state == MENU ? "UP DOWN  A SELECT  B BACK" :
+          "A ADD  B BACK  R KANA  L CLEAR  SEL MENU",WHITE);
 }
 int main(void) {
     R16(0x04000204)=0x4317;
@@ -153,16 +187,52 @@ int main(void) {
     R16(0x04000000)=0x0483; // Forced blank during the first full redraw.
     unsigned previous=0,state=0,ticks=0,count=0,frames=0;
     bool dirty=false, muted=false;
-    length=sizeof voice_greeting;
-    for (unsigned i=0;i<length;++i) text[i]=voice_greeting[i];
-    show(0);
+    load_greeting();
+    bool restored = load_saved_text();
+    state = restored ? LOADED : 0;
+    show(state);
     R16(0x04000000)=0x0403;
     for (;;) {
         vblank();
         unsigned pressed=~R16(0x04000130)&1023u;
         unsigned hit=pressed&~previous;
         previous=pressed;
-        if (state==1 || (state==5 && muted)) {
+        if (state == SAVING) {
+            if (SAVE_REPORT->ticket == ticket && SAVE_REPORT->state >= VOICE_SAVE_DONE) {
+                state = SAVE_REPORT->state == VOICE_SAVE_DONE ? SAVED : SAVE_ERROR;
+                if (state == SAVE_ERROR) ++errors;
+                dirty = true;
+            } else if (++ticks > 360) {
+                ++errors;
+                state = SAVE_ERROR;
+                dirty = true;
+            } else if (SAVE_REPORT->ticket != ticket) {
+                command(VOICE_SAVE + (ticket * 32 + length) * 4);
+            }
+        } else if (state == MENU) {
+            if (hit & UP) menu_item = (menu_item + 2) % 3;
+            if (hit & DOWN) menu_item = (menu_item + 1) % 3;
+            if (hit & (B | SELECT)) state = 0;
+            else if (hit & A) {
+                if (menu_item == 2) {
+                    load_greeting();
+                    state = 0;
+                } else if (SAVE_REPORT->magic != VOICE_SAVE_MAGIC) {
+                    state = SAVE_UNAVAILABLE;
+                } else if (menu_item == 1) {
+                    state = load_saved_text() ? LOADED : NO_SAVE;
+                } else if (stage_text()) {
+                    ticket = (SAVE_REPORT->ticket ^ 1) & 1;
+                    command(VOICE_SAVE + (ticket * 32 + length) * 4);
+                    state = SAVING;
+                    ticks = 0;
+                } else {
+                    ++errors;
+                    state = SAVE_ERROR;
+                }
+            }
+            dirty = hit != 0;
+        } else if (state==1 || (state==5 && muted)) {
             if (hit&B) { muted=true; state=5; dirty=true; }
             if (REPORT->ticket==ticket && REPORT->state>=VOICE_READY) {
                 last_ms=(REPORT->elapsed_us+500)/1000;
@@ -197,18 +267,21 @@ int main(void) {
             if (hit&R) page^=1;
             if ((hit&B) && length) --length;
             if (hit&L) length=0;
-            if (hit&SELECT) {
-                length=sizeof voice_greeting; row=col=page=0;
-                for (unsigned i=0;i<length;++i) text[i]=voice_greeting[i];
-            }
+
             if ((hit&A) && length<VOICE_MAX_TEXT && keys[page][row][col])
                 text[length++]=keys[page][row][col];
             state=0;
-            if ((hit&START) && length) {
+            if (hit & SELECT) {
+                menu_item = 0;
+                state = MENU;
+            } else if ((hit&START) && length) {
                 if (REPORT->magic!=VOICE_MAGIC) state=3;
                 else {
                     unsigned next=(REPORT->ticket^1)&1;
-                    if (send_text(next)) { ticket=next; state=1; ticks=0; }
+                    if (stage_text()) {
+                        ticket=next; state=1; ticks=0;
+                        command(VOICE_GO + (ticket * 32 + length) * 4);
+                    }
                     else { ++errors; state=4; }
                 }
             }

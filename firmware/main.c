@@ -410,6 +410,10 @@ static void __no_inline_not_in_flash_func(program_log)(uint32_t offset, const vo
     restore_interrupts(irq);
 }
 
+#ifdef WEACT_VOICE
+#include "awa/save_flash.inc"
+#endif
+
 // Large ROM: EBh quad read in continuous mode (address, mode bits A0h and
 // dummy cycles, no command byte) at 75 MHz, COOLDOWN 3 (the chip select
 // stays low for 640 ns, so the read the cart issues at each /RD rise only
@@ -675,6 +679,7 @@ static void init_bus(void) {
     if (voice_demo) {
         memset(rom + VOICE_STATUS, 0, sizeof(VoiceReport));
         VOICE_REPORT->magic = VOICE_MAGIC;
+        voice_init_save();
     }
 #endif
     water_demo = rom_from_slot && !large_rom &&

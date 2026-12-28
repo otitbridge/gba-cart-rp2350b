@@ -19,6 +19,8 @@ endif()
 # The whole firmware runs from SRAM, so an 8 MiB ROM can remap the XIP
 # address space; the built-in test ROM and the log region stay in the flash.
 pico_set_binary_type(gba_cart_test copy_to_ram)
+target_link_options(gba_cart_test PRIVATE "-T${CMAKE_CURRENT_SOURCE_DIR}/awa/save_reservation.ld")
+set_property(TARGET gba_cart_test APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/awa/save_reservation.ld")
 pico_generate_pio_header(gba_cart_test ${CMAKE_CURRENT_LIST_DIR}/cart.pio)
 set(CART_SYS_KHZ "300000" CACHE STRING "Cartridge firmware system clock in kHz")
 if(NOT CART_SYS_KHZ MATCHES "^(250000|300000)$")
