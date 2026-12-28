@@ -6,6 +6,16 @@ set(CMAKE_C_STANDARD 11)
 pico_sdk_init()
 add_executable(gba_cart_test main.c)
 target_sources(gba_cart_test PRIVATE island_render.c island_metrics.c)
+option(WEACT_VOICE "Enable the cartridge voice synthesizer" OFF)
+if(WEACT_VOICE)
+    target_sources(gba_cart_test PRIVATE awa/awa_tts.cpp awa/model.S)
+    target_include_directories(gba_cart_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_source_files_properties(awa/model.S PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/awa/awa-voice-2kb.k2fn")
+    set_source_files_properties(awa/awa_tts.cpp PROPERTIES COMPILE_OPTIONS "-fno-exceptions;-fno-rtti;-fstack-usage")
+    set_property(TARGET gba_cart_test PROPERTY CXX_STANDARD 20)
+    target_compile_definitions(gba_cart_test PRIVATE WEACT_VOICE=1 AWA_WEACT=1 AWA_VOCODER_TIER=2 PICO_STACK_SIZE=4096)
+endif()
 # The whole firmware runs from SRAM, so an 8 MiB ROM can remap the XIP
 # address space; the built-in test ROM and the log region stay in the flash.
 pico_set_binary_type(gba_cart_test copy_to_ram)

@@ -18,6 +18,10 @@
 #include "island_protocol.h"
 #include "island_metrics.h"
 #include "island_render.h"
+#ifdef WEACT_VOICE
+#include "awa/voice.h"
+#include "awa/greeting.h"
+#endif
 #include "water_protocol.h"
 
 #ifndef CART_AD_DRIVE
@@ -285,6 +289,10 @@ static void stop_trace(void) {
 static uint trace_head(void) {
     return ((uintptr_t)dma_hw->ch[stamp_dma].write_addr - (uintptr_t)stamp_ring) / 4 % RING;
 }
+#ifdef WEACT_VOICE
+#include "awa/service.inc"
+#endif
+
 
 static uint trace_end(uint *valid) {
     uint end = trace_head();
@@ -662,8 +670,16 @@ static void init_bus(void) {
         rom_from_slot = large_rom;
     }
     memcpy(rom, large_rom ? LARGE_IMAGE : rom_from_slot ? ROM_SLOT : test_rom, sizeof rom);
+#ifdef WEACT_VOICE
+    voice_demo = rom_from_slot && !large_rom && !memcmp(rom + 0xa0, VOICE_ID, 16);
+    if (voice_demo) {
+        memset(rom + VOICE_STATUS, 0, sizeof(VoiceReport));
+        VOICE_REPORT->magic = VOICE_MAGIC;
+    }
+#endif
     water_demo = rom_from_slot && !large_rom &&
                  memcmp(rom + 0xa0, WATER_HEADER_ID, sizeof WATER_HEADER_ID - 1) == 0;
+#ifndef WEACT_VOICE
     island_demo = rom_from_slot && !large_rom &&
                    memcmp(rom + 0xa0, ISLAND_HEADER_ID, sizeof ISLAND_HEADER_ID - 1) == 0;
     island_load_demo = rom_from_slot && !large_rom &&
@@ -700,6 +716,7 @@ static void init_bus(void) {
         if (island_boat_demo) scene = ISLAND_BOAT;
         island_init(scene);
     }
+#endif
     if (island_metrics_demo) memset(rom + ISLAND_BUS_STATS_OFFSET, 0, sizeof(IslandBusStats));
     if (island_sram_demo) memset(rom + ISLAND_SRAM_WORK_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
     if (island_combined_demo) memset(rom + ISLAND_COMBINED_CPU_OFFSET, 0, ISLAND_SRAM_WORK_BYTES);
@@ -1151,6 +1168,9 @@ int main(void) {
     if (island_profile_demo) publish_island_frame(++demo_frames, demo_due, &load, 30);
     for (;;) {
         uint32_t now = time_us_32();
+#ifdef WEACT_VOICE
+        if (voice_demo) voice_poll(&request_cursor);
+#endif
         if (island_metrics_demo) island_metrics_poll(now, ISLAND_METRICS_OUTPUT);
         if (island_profile_demo) {
             unsigned rate = island_request(&request_cursor);
@@ -1220,6 +1240,15 @@ int main(void) {
             if (island_combined_demo) printf(" cpu_work_hz=%lu", (unsigned long)report->cpu_work_hz);
             puts("");
         }
+#ifdef WEACT_VOICE
+        if (ch == 'v' && usb_session && voice_demo) {
+            voice_play_request(voice_greeting, sizeof voice_greeting, VOICE_REPORT->ticket);
+            printf("WEACT-VOICE %s bytes=%u rate=%u synth_us=%lu arena=%lu checksum=%08lx\n",
+                   VOICE_REPORT->state == VOICE_READY ? "PASS" : "FAIL",
+                   VOICE_REPORT->bytes, VOICE_RATE, (unsigned long)VOICE_REPORT->elapsed_us,
+                   (unsigned long)VOICE_REPORT->workspace, (unsigned long)VOICE_REPORT->checksum);
+        }
+#endif
         if (ch == 'l') dump_logs();
         if (ch == 'i') printf("WEACT-GBA v6.3 rom=%lu offset=%06lx window=%06lx atrans=%03lx/%03lx/%03lx/%03lx mode=%s pick=%s source=%s title=%.12s hold_bus=%u ad_drive=%umA%s clk_sys=%lu qmi_timing=%08lx qmi_rfmt=%08lx qmi_rcmd=%08lx ready_us=%lu\n",
                               (unsigned long)rom_bytes, (unsigned long)large_phys, (unsigned long)large_virt,
