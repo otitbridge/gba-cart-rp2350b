@@ -32,6 +32,15 @@ arm = Machine(elf, probe_steps=steps, probe_stride=stride)
 if stride is None:
     stride = arm.built['probe_stride']
 cpu, sym = arm.cpu, arm.sym
+if 'm24_play_start' in sym:
+    # No PLL, QMI or wall clock in Unicorn. Test pacing separately on the host.
+    from unicorn.arm_const import UC_ARM_REG_LR
+    def skip_hardware(uc, *_):
+        uc.reg_write(UC_ARM_REG_PC, uc.reg_read(UC_ARM_REG_LR))
+    for name in ('m24_play_start', 'm24_pace'):
+        addr = sym[name] & ~1
+        cpu.hook_add(UC_HOOK_CODE, skip_hardware, begin=addr, end=addr)
+    print('M24 clock and pacing bypassed in Unicorn', file=sys.stderr)
 IMAGE = sym['image']
 width, height = (120, 80) if IMAGE == 0x20079000 else (96, 64)
 IMAGE_BYTES = width*height*2

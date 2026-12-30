@@ -4,11 +4,13 @@ WeAct RP2350B Core Boardと数個の外部部品を使い、自作GBA ROMを実�
 
 初代DSのSlot-2で、**約15 MiB**の試験ROMと自作ゲームのSUNSET GLIDE（約14.5 MiB）の動作を確認済みです。GBA・GBA SPでの検証は今後の項目です。[ファームウェアと測定記録](firmware/README.md)・[残りの検証と機能追加](remaining-work.md)
 
-## SFCエミュレーション試作の最終成果（M23）
+## SFCエミュレーション試作（M23・M24）
 
 現行基板とWeAct RP2350B（150 MHz、PSRAMなし）で手元のスーパーマリオワールドのROMを実行し、初代DSのGBAモードでステージに入って操作できることを確認しました。表示は120×80、音声出力なし、セーブは揮発性です。GBA本体とGBA SPは未検証です。
 
-[実機結果・操作表・ビルド手順](firmware/snes/m23-input.md) · [M0〜M23の実施記録](firmware/snes/progress.md) · [将来の検討候補](firmware/snes/roadmap.md)
+[300 MHzの追加実験（M24）](firmware/snes/m24-clock.md)では、初代DSのステージ内で18〜19 fps、毎秒53〜57ステップを観測しました。長時間安定性試験では600秒の試験を3回とも問題なく完走しました。300 MHzは定格外の実験設定で、既定は150 MHzです。
+
+[M23の実機結果・操作表・ビルド手順](firmware/snes/m23-input.md) · [M0〜M24の実施記録](firmware/snes/progress.md) · [将来の検討候補](firmware/snes/roadmap.md)
 
 対象のSFC ROMと、それを含むファームウェアは同梱していません。
 

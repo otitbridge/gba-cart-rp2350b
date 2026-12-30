@@ -358,6 +358,10 @@ static void run(void)
 #ifdef SNES_WIDE_PROFILE
         uint32_t begin = stamp(), images = probe_result.images;
 #endif
+#ifdef SNES_M24_PLAY
+        extern void m24_pace(void);
+        m24_pace();
+#endif
         bus_poll();
 #ifdef SNES_PAD
         pad_keys = pad_sample(&publisher);
@@ -408,6 +412,13 @@ int main(void)
 {
 #ifdef SNES_BOARD_TEST
     board_begin();
+#endif
+#ifdef SNES_M24_USB
+    extern void m24_start(void);
+    m24_start();
+#elif defined(SNES_M24_PLAY)
+    extern void m24_play_start(void);
+    m24_play_start();
 #endif
     probe_result.magic = PROBE_MAGIC;
     probe_result.status = 1;

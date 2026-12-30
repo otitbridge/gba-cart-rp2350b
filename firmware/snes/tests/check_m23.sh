@@ -8,6 +8,11 @@ export PYTHONPATH="$SNES_WORK/verify-lib${PYTHONPATH:+:$PYTHONPATH}"
 rom=${1:?pass absolute ROM path}
 p="$PWD/firmware/snes"
 dir="$SNES_WORK/m23/ON"
+if [ "${2:-}" = m24 ]; then
+    dir="$SNES_WORK/m24/play"
+    clang -Wall -Wextra -Werror -fsanitize=address,undefined "$p/tests/check_m24_pace.c" -o "$dir/check_pace"
+    "$dir/check_pace"
+fi
 unset SNES_DELAY_ACK SNES_CAPTURE_FIRST SNES_PAD_TEST
 export SNES_CHECK_METRICS=1
 run_arm() {

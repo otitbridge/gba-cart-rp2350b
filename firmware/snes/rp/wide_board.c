@@ -12,10 +12,26 @@ static uint32_t report[64] = {0x21315742, SNES_RUN_PAGE, SNES_BOARD_STRIDE, 7200
                               2166136261u, 2166136261u};
 static uint32_t begin;
 
-void wide_begin(void)
+#ifdef SNES_M24_USB
+#include "m24_clock.h"
+
+void m24_start(void)
 {
     if (watchdog_enable_caused_reboot()) reset_usb_boot(0, 1);
     watchdog_enable(4000, false);
+    m24_raise_clock();
+}
+#endif
+
+void wide_begin(void)
+{
+#ifdef SNES_M24_USB
+    // Enabling changes scratch[4]. Only test the reset reason before enabling.
+    watchdog_update();
+#else
+    if (watchdog_enable_caused_reboot()) reset_usb_boot(0, 1);
+    watchdog_enable(4000, false);
+#endif
     report[6] = clock_get_hz(clk_sys);
     begin = time_us_32();
 }
@@ -35,6 +51,11 @@ _Noreturn void wide_finish(const volatile void *stats, unsigned size, unsigned i
 {
     report[7] = time_us_32() - begin;
     multicore_reset_core1();
+#ifdef SNES_M24_USB
+    // Flash programming restores boot ROM XIP timings. Return to stock first.
+    hard_assert(set_sys_clock_khz(150000, false));
+    report[9] = clock_get_hz(clk_sys);
+#endif
     report[8] = images;
     if (size > 54*4) reset_usb_boot(0, 1);
     if (size) memcpy(report+9, (const void *)stats, size);
