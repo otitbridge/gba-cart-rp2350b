@@ -1,0 +1,11 @@
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -917,7 +917,7 @@
+     Settings.SoundBufferSize   = 1024;
+     Settings.SoundMixInterval  = 0;
+     Settings.InterpolatedSound = false;
+-    Settings.DisableSoundEcho  = false;
++    Settings.DisableSoundEcho  = true;
+     Settings.Mute              = false;
+     Settings.APUEnabled        = true;
+     Settings.Shutdown          = true;

@@ -1,0 +1,65 @@
+diff --git a/tools/host-harness/harness.c b/tools/host-harness/harness.c
+index 85805de..2547cc1 100644
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -815,2 +815,40 @@ static void rtc_trailer_import(const uint8_t *t, uint64_t wall)
+
++/* M1 host-only trace. Read raw state without touching emulated I/O. */
++static uint32_t probe_crc(const uint8_t *data, size_t n)
++{
++    static uint32_t table[256];
++    if (!table[1]) {
++        for (unsigned i = 0; i < 256; i++) {
++            uint32_t c = i;
++            for (int bit = 0; bit < 8; bit++)
++                c = (c >> 1) ^ ((c & 1) ? 0xedb88320u : 0);
++            table[i] = c;
++        }
++    }
++    uint32_t c = 0xffffffffu;
++    while (n--) c = (c >> 8) ^ table[(c ^ *data++) & 255];
++    return ~c;
++}
++
++static void probe_step(FILE *out, unsigned frame, int drawn)
++{
++    int w, h, pitch;
++    uint32_t image = 0;
++    if (drawn) {
++        const uint16_t *px = frame_pixels(&w, &h, &pitch);
++        if (pitch != w) { fprintf(stderr, "unexpected frame pitch\n"); exit(1); }
++        image = probe_crc((const uint8_t *)px, (size_t)w * h * 2);
++    }
++    size_t save = Memory.SRAMSize ? (size_t)Memory.SRAMMask + 1 : 0;
++    fprintf(out, "%u,%02x,%04x,%08x,%08x,%08x,", frame,
++            ICPU.Registers.PB, ICPU.Registers.PC,
++            probe_crc(Memory.RAM, 0x20000), probe_crc(Memory.VRAM, 0x10000),
++            probe_crc(Memory.SRAM, save));
++    for (unsigned i = 0; i < 4; i++) fprintf(out, "%02x", IAPU.RAM[0xf4 + i]);
++    fputc(',', out);
++    for (unsigned i = 0; i < 4; i++) fprintf(out, "%02x", APU.OutPorts[i]);
++    fprintf(out, ",%d,%08x,%u,%llu\n", drawn, image, Memory.RAM[0x10],
++            (unsigned long long)adbg_mixed);
++}
++
+ int main(int argc, char **argv)
+@@ -850,2 +888,7 @@ int main(int argc, char **argv)
+      * unless a dumpstep is given. */
++    const char *trace_path = getenv("STATE_CSV");
++    FILE *state_csv = trace_path ? fopen(trace_path, "w") : NULL;
++    if (trace_path && !state_csv) { perror(trace_path); return 1; }
++    if (state_csv)
++        fprintf(state_csv, "step,pb,pc,wram,vram,save,apu_in,apu_out,draw,image,counter,mixed\n");
+     const char *rompath = argv[1];
+@@ -1182,2 +1225,3 @@ int main(int argc, char **argv)
+         if (frame_us_log) clock_gettime(CLOCK_MONOTONIC, &ft0);
++        const int drawn = IPPU.RenderThisFrame;
+         S9xMainLoop();
+@@ -1220,2 +1264,3 @@ int main(int argc, char **argv)
+         }
++        if (state_csv) probe_step(state_csv, frame, drawn);
+         if (dumpstep && frame >= dumpfrom && (frame - dumpfrom) % dumpstep == 0)
+@@ -1253,2 +1298,3 @@ int main(int argc, char **argv)
+ #endif
++    if (state_csv && fclose(state_csv)) { perror(trace_path); return 1; }
+     pad_rec_close(frames_run);

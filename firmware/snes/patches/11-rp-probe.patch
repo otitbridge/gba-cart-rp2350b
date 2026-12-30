@@ -1,0 +1,104 @@
+--- a/snes9x/src/cpu.c
++++ b/snes9x/src/cpu.c
+@@ -15,6 +15,7 @@
+ #include "sa1.h"
+ #include "sa1.h"
+
++#ifndef SNES_RP_PROBE
+ extern FxInit_s SuperFX;
+
+ void S9xResetSuperFX(void)
+@@ -22,6 +23,7 @@
+    FxReset(&SuperFX);
+ }
+
++#endif
+ void S9xResetCPU()
+ {
+    ICPU.Registers.PB = 0;
+@@ -87,8 +89,10 @@
+       S9xResetDSP();
+    /* After the FillRAM memset above: FxReset writes the GSU register space
+     * into FillRAM[0x3000]; S9xResetPPU then preserves 0x3000-0x32ff. */
++#ifndef SNES_RP_PROBE
+    if (Settings.SuperFX)
+       S9xResetSuperFX();
++#endif
+    if (Settings.OBC1)
+       ResetOBC1();
+    if (Settings.SA1)
+--- a/snes9x/src/cpuexec.c
++++ b/snes9x/src/cpuexec.c
+@@ -119,8 +119,10 @@
+          IPPU.HDMA = S9xDoHDMA(IPPU.HDMA);
+       break;
+    case HBLANK_END_EVENT:
++#ifndef SNES_RP_PROBE
+       if (Settings.SuperFX)
+          S9xSuperFXExec();
++#endif
+ #ifndef USE_BLARGG_APU
+       CPU.Cycles -= Settings.H_Max;
+       if (IAPU.APUExecuting)
+--- a/snes9x/src/memmap.c
++++ b/snes9x/src/memmap.c
+@@ -287,6 +287,7 @@
+    {
+       TotalFileSize = Memory.ROM_AllocSize;
+    }
++#ifndef SNES_RP_PROBE
+    else if ((fp = fopen(filename, "rb")))
+    {
+       fseek(fp, 0, SEEK_END);
+@@ -295,6 +296,7 @@
+       fread(Memory.ROM, Memory.ROM_AllocSize, 1, fp);
+       fclose(fp);
+    }
++#endif
+    else
+    {
+       printf("Failed to open %s\n", filename);
+@@ -871,6 +873,7 @@
+    WriteProtectROM();
+ }
+
++#ifndef SNES_RP_PROBE
+ /* DetectSuperFxRamSize() and S9xInitSuperFX() live in fxemu.c: they run once
+  * per cart load, and every function in this file is SRAM-resident (see
+  * SNES9X_SRAM_HOT_FILES in CMakeLists.txt). */
+@@ -946,6 +949,7 @@
+     * are all valid; FxReset (from S9xReset) consumes it. */
+    S9xInitSuperFX();
+ }
++#endif
+
+ /* SA-1 CPU + main-CPU memory map. Ported from CATSFC's SA1ROMMap and adapted
+  * to this tree's map model: upstream keeps a separate Memory.WriteMap plus
+--- a/snes9x/src/ppu.c
++++ b/snes9x/src/ppu.c
+@@ -16,6 +16,7 @@
+ #include "msu1.h"
+ #endif
+
++#ifndef SNES_RP_PROBE
+ /* GSU (SuperFX) SFR GO flag — mirrors FLG_G in fxinst.h, which isn't
+  * included here because its ROM()/RAM() macros would collide. */
+ #define SFX_FLG_G 0x20
+@@ -65,6 +66,7 @@
+    }
+ }
+
++#endif
+ extern const uint8_t mul_brightness [16][32];
+
+ static uint32_t justifiers = 0xffff00aa;
+@@ -696,7 +698,9 @@
+          S9xSetSRTC(Byte, Address);
+       else if (Address >= 0x3000 && Address < 0x3300)
+       {
++#ifndef SNES_RP_PROBE
+          S9xSetSuperFX(Byte, Address);
++#endif
+          return;
+       }
+    }

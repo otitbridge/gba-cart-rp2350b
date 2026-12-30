@@ -1,0 +1,13 @@
+--- a/snes9x/src/port.h
++++ b/snes9x/src/port.h
+@@ -33,8 +33,8 @@
+  * port_glue.cpp), then copies the finished rows into the HSTX framebuffer.
+  * Scan-out therefore only ever sees fully-composited pixels — no mid-render
+  * flicker — and ALL per-pixel render traffic (screen, subscreen, both Z
+- * buffers) stays in SRAM. 16 rows ≈ 26 KB of strips (with guard rows). */
+-#define S9X_STRIP_ROWS 16
++ * buffers) stays in SRAM. 4 rows = 7680 bytes of strips (with guard rows). */
++#define S9X_STRIP_ROWS 4
+ #endif
+
+ /* Pico port: memmap.c, apu.c, ppu.c, gfx.c, soundux.c and dma.c are moved

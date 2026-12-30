@@ -1,0 +1,175 @@
+--- a/snes9x/src/port_alloc.h
++++ b/snes9x/src/port_alloc.h
+@@ -20,8 +20,20 @@
+ extern "C" {
+ #endif
+
++#ifdef M2_HOST
++void *probe_alloc(size_t, const char *, const char *);
++#define M2_LINE_(x) #x
++#define M2_LINE(x) M2_LINE_(x)
++#ifndef __FILE_NAME__
++#define __FILE_NAME__ __FILE__
++#endif
++#define M2_SITE __FILE_NAME__ ":" M2_LINE(__LINE__)
++#define port_alloc_sram(n) probe_alloc((n), "sram", M2_SITE)
++#define port_alloc_psram(n) probe_alloc((n), "psram", M2_SITE)
++#else
+ void *port_alloc_sram(size_t bytes);
+ void *port_alloc_psram(size_t bytes);
++#endif
+ void  port_alloc_free(void *p);
+
+ #ifdef __cplusplus
+--- a/tools/host-harness/build.sh
++++ b/tools/host-harness/build.sh
+@@ -19,37 +19,6 @@
+         -include stdint.h -include stddef.h \
+         -DRIGHTSHIFT_IS_SAR -DFAST_LSB_WORD_ACCESS -DPICO_SNESPLUS_HSTX"
+
+-# Live mode (window, audio, keyboard) when SDL2 is available. Without it the
+-# binaries are unchanged and LIVE=1 reports that it was not built in.
+-SDL=""
+-if pkg-config --exists sdl2 2>/dev/null; then
+-    SDL="-DHARNESS_SDL=1 $HERE/harness_sdl.c $(pkg-config --cflags --libs sdl2)"
+-    echo "SDL2 $(pkg-config --modversion sdl2) found: building with live mode (LIVE=1)"
+-else
+-    echo "SDL2 not found: building without live mode (install libsdl2-dev for LIVE=1)"
+-fi
+-
+-# Device config: strip renderer (the render flow that ships on hardware)
+-gcc -o "$HERE/fb1_nolut" "$HERE/harness.c" $CORE $COMMON -DNO_ZERO_LUT -DRENDER_TO_FB=1 $SDL
+-# Device color math, classic full-frame path (isolates strip-renderer bugs)
+-gcc -o "$HERE/fb0_nolut" "$HERE/harness.c" $CORE $COMMON -DNO_ZERO_LUT -DRENDER_TO_FB=0 $SDL
+-# Upstream ZERO-LUT color math, classic path (isolates color-math bugs)
+-gcc -o "$HERE/fb0_lut"   "$HERE/harness.c" $CORE $COMMON -DRENDER_TO_FB=0 $SDL
+-# Device render flow + MSU-1, with a stdio backend standing in for FatFs.
+-# Exercises the $2000-$2007 traps, the PCM ring and the mixer without hardware:
+-#   MSU=1 AUDIO_OUT=/tmp/a.raw ./msu1 rom.sfc /tmp out 600
+-#   aplay -f S16_LE -r 44100 -c 2 /tmp/a.raw
+-gcc -o "$HERE/msu1"      "$HERE/harness.c" $CORE $COMMON -DNO_ZERO_LUT -DRENDER_TO_FB=1 -DENABLE_MSU1=1 -DMSU1_VERBOSE=1 $SDL
+-# Device render flow + the SPC7110 (Tengai Makyou Zero, Momotarou Dentetsu
+-# Happy, Super Power League 4). Deliberately the ONLY variant built with
+-# ENABLE_SPC7110=1: the other four must keep producing byte-identical PPMs,
+-# which is the regression check that the ppu.c/dma.c/getset.c hooks are inert
+-# for every cart without the chip.
+-#   ./spc7110 "Tengai Makyou Zero (English v7.0).sfc" /tmp/out tmz 400 20
+-gcc -o "$HERE/spc7110"   "$HERE/harness.c" $CORE $COMMON -DNO_ZERO_LUT -DRENDER_TO_FB=1 -DENABLE_SPC7110=1 -DSPC7110_STATS=1 -DAUDIO_WATCHDOG=1 $SDL
+-# Device render flow + the S-DD1 (Street Fighter Alpha 2, Star Ocean). Like
+-# spc7110, the only variant built with its chip, so the others stay a
+-# byte-identical regression check for the dma.c/ppu.c/cpu.c hooks.
+-#   ./sdd1 "Street Fighter Alpha 2 (USA).sfc" /tmp/out sfa2 600 20
+-gcc -o "$HERE/sdd1"      "$HERE/harness.c" $CORE $COMMON -DNO_ZERO_LUT -DRENDER_TO_FB=1 -DENABLE_SDD1=1 -DSDD1_STATS=1 $SDL
+-echo "built: fb1_nolut fb0_nolut fb0_lut msu1 spc7110 sdd1"
++# Candidate only. Keep the reference independent of host diagnostics.
++gcc -o "$HERE/${M2_BIN:-fb1_nolut}" "$HERE/harness.c" $CORE $COMMON \
++    -DNO_ZERO_LUT -DRENDER_TO_FB=1 -DM2_HOST -I"${M2_TESTS:?set M2_TESTS}" ${M2_FLAGS:-}
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -55,10 +55,7 @@
+ /* LIVE=1: window, audio and keyboard through harness_sdl.c. */
+ static int live_on;
+
+-/* ---- allocator: both tiers are plain malloc on the host -------------- */
+-void *port_alloc_sram(size_t bytes)  { return malloc(bytes); }
+-void *port_alloc_psram(size_t bytes) { return malloc(bytes); }
+-void  port_alloc_free(void *p)       { free(p); }
++#include "m2_host.h"
+
+ /* ---- audio: mix the way the device does ------------------------------ */
+ /* S9xMixSamples works in soundux.c's static MixBuffer/EchoBuffer, which hold
+@@ -275,11 +272,11 @@
+     GFX.ZPitch = SNES_WIDTH;
+     s9x_port_anchor_screen();
+
+-    strip_screen = malloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH * 2);
+-    strip_sub    = malloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH * 2);
+-    strip_z      = malloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH);
+-    strip_subz   = malloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH);
+-    s9x_port_objonline = malloc((size_t)SNES_HEIGHT_EXTENDED * 128);
++    strip_screen = probe_alloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH * 2, "display", "strip_screen");
++    strip_sub = probe_alloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH * 2, "display", "strip_sub");
++    strip_z = probe_alloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH, "display", "strip_z");
++    strip_subz = probe_alloc((size_t)STRIP_GUARD_ROWS * SNES_WIDTH, "display", "strip_subz");
++    s9x_port_objonline = probe_alloc((size_t)SNES_HEIGHT_EXTENDED * 128, "display", "s9x_port_objonline");
+
+     GFX.Screen     = strip_screen;
+     GFX.SubScreen  = strip_sub;
+@@ -898,16 +895,13 @@
+     uint32_t dumpstep   = argc > 5 ? (uint32_t)strtoul(argv[5], NULL, 0) : (live_on ? 0 : 1);
+     uint32_t dumpfrom   = argc > 6 ? (uint32_t)strtoul(argv[6], NULL, 0) : 0;
+
+-    FILE *f = fopen(rompath, "rb");
+-    if (!f) { perror(rompath); return 1; }
+-    fseek(f, 0, SEEK_END);
+-    long romsize = ftell(f);
+-    fseek(f, 0, SEEK_SET);
+-    uint8_t *rom = malloc((size_t)romsize + 0x200);
+-    if (fread(rom, 1, (size_t)romsize, f) != (size_t)romsize) {
+-        fprintf(stderr, "short read\n"); return 1;
+-    }
+-    fclose(f);
++    long romsize;
++    uint8_t *rom = map_input(rompath, &romsize);
++    if (getenv("MEM_CSV")) {
++        events = fopen(getenv("MEM_CSV"), "w");
++        if (!events) { perror("MEM_CSV"); return 1; }
++        fprintf(events, "phase,event,tier,name,bytes,alignment,live_bytes\n");
++    }
+
+     /* Settings — identical to main.cpp snes9x_setup_settings(). */
+     memset(&Settings, 0, sizeof(Settings));
+@@ -941,10 +935,13 @@
+     if (!S9xInitSound(0, 0)) { fprintf(stderr, "Sound init failed\n"); return 1; }
+     S9xSetPlaybackRate(44100);
+
++    Memory.ROMReadOnly = true;
+     Memory.ROM           = rom;
+     Memory.ROM_AllocSize = (uint32_t)romsize;
+     Memory.ROM_Offset    = 0;
+     if (!LoadROM(NULL))   { fprintf(stderr, "LoadROM failed\n"); return 1; }
++    if (!Memory.LoROM || Memory.SRAMSize > 3 ||
++        Memory.ROM != rom + romsize % 32768) return 1;
+     S9xReset();
+     /* Reset always lands on SNES_JOYPAD; on device host_tick() flips the
+      * live controller when a USB mouse is present — mimic that here. */
+@@ -1166,6 +1163,9 @@
+     }
+ #endif
+     uint32_t auto_pad = 0, play_pad = 0, frames_run = 0;
++    init_peak = peak;
++    run_peak = live_bytes;
++    phase = "run";
+     for (uint32_t frame = 0; frame <= maxframe; frame++) {
+ #if ENABLE_SDD1 && SDD1_STATS
+         uint32_t sdd1_bytes_before = sdd1_stats.bytes;
+@@ -1262,6 +1262,7 @@
+             else if (mix_always)
+                 mix_frame();
+         }
++        check_guards();
+         if (state_csv) probe_step(state_csv, frame, drawn);
+         if (dumpstep && frame >= dumpfrom && (frame - dumpfrom) % dumpstep == 0)
+             dump_frame(outdir, tag, frame);
+@@ -1384,6 +1385,21 @@
+             }
+         }
+     }
++    phase = "end";
++    S9xDeinitGFX();
++    port_alloc_free(strip_screen);
++    port_alloc_free(strip_sub);
++    port_alloc_free(strip_z);
++    port_alloc_free(strip_subz);
++    port_alloc_free(s9x_port_objonline);
++    S9xDeinitSound();
++    S9xDeinitMemory();
++    S9xDeinitAPU();
++    if (munmap(rom, romsize)) { perror("munmap"); return 1; }
++    if (events && fclose(events)) return 1;
++    printf("core heap: init=%zu run=%zu peak=%zu final=%zu\n",
++           init_peak, run_peak, peak, live_bytes);
++    if (live_bytes) return 1;
+     printf("done: %u frames\n", frames_run);
+     if (frame_us_log) fclose(frame_us_log);
+     if (adbg_audio_out) fclose(adbg_audio_out);

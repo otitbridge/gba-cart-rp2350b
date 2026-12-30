@@ -1,0 +1,134 @@
+--- a/snes9x/src/gfx.h
++++ b/snes9x/src/gfx.h
+@@ -37,7 +37,7 @@
+    uint8_t*    SubZBuffer;
+    uint32_t    Pitch;
+
+-   int32_t     Delta;
++   ptrdiff_t   Delta;
+    uint16_t*   ZERO;
+    uint32_t    RealPitch;  /* True pitch of Screen buffer. */
+    uint32_t    Pitch2;     /* Same as RealPitch except while using speed up hack for Glide. */
+--- a/snes9x/src/gfx.c
++++ b/snes9x/src/gfx.c
+@@ -158,6 +158,19 @@
+ void DrawLargePixel16Sub(uint32_t Tile, int32_t Offset, uint32_t StartPixel, uint32_t Pixels, uint32_t StartLine, uint32_t LineCount);
+ void DrawLargePixel16Sub1_2(uint32_t Tile, int32_t Offset, uint32_t StartPixel, uint32_t Pixels, uint32_t StartLine, uint32_t LineCount);
+
++/* The host may allocate the planes separately, more than 4 GiB apart.
++ * Take the distance in the flat address space, preserving its sign. */
++static ptrdiff_t plane_distance(const void *sub, const void *main_plane)
++{
++   uintptr_t a = (uintptr_t)sub, b = (uintptr_t)main_plane;
++   return a >= b ? (ptrdiff_t)(a - b) : -(ptrdiff_t)(b - a);
++}
++
++#if defined(M2_HOST) || defined(SNES_RP_PROBE)
++extern bool s9x_port_begin_frame(void);
++extern void s9x_port_finish_frame(void);
++#endif
++
+ S9X_COLD_INIT bool S9xInitGFX(void)
+ {
+    /* Pico port: LocalState is ~22 KB of scanline/sprite scratch
+@@ -183,8 +196,8 @@
+    GFX.RealPitch = GFX.Pitch2 = GFX.Pitch;
+    GFX.ZPitch = GFX.Pitch;
+    GFX.ZPitch >>= 1;
+-   GFX.Delta = (GFX.SubScreen - GFX.Screen) >> 1;
+-   GFX.DepthDelta = GFX.SubZBuffer - GFX.ZBuffer;
++   GFX.Delta = plane_distance(GFX.SubScreen, GFX.Screen) / 2;
++   GFX.DepthDelta = plane_distance(GFX.SubZBuffer, GFX.ZBuffer);
+
+    IPPU.OBJChanged = true;
+
+@@ -255,6 +268,10 @@
+
+ void S9xStartScreenRefresh(void)
+ {
++#if defined(M2_HOST) || defined(SNES_RP_PROBE)
++   /* DMA can cross the visible-frame boundary before S9xMainLoop returns. */
++   IPPU.RenderThisFrame = s9x_port_begin_frame();
++#endif
+    if (IPPU.RenderThisFrame)
+    {
+       IPPU.PreviousLine = IPPU.CurrentLine = 0;
+@@ -305,8 +322,8 @@
+       }
+
+       PPU.RecomputeClipWindows = true;
+-      GFX.DepthDelta = GFX.SubZBuffer - GFX.ZBuffer;
+-      GFX.Delta = (GFX.SubScreen - GFX.Screen) >> 1;
++      GFX.DepthDelta = plane_distance(GFX.SubZBuffer, GFX.ZBuffer);
++      GFX.Delta = plane_distance(GFX.SubScreen, GFX.Screen) / 2;
+    }
+
+    if (++IPPU.FrameCount == (uint32_t)Memory.ROMFramesPerSecond)
+@@ -364,6 +381,9 @@
+    if (IPPU.RenderThisFrame)
+    {
+       FLUSH_REDRAW();
++#if defined(M2_HOST) || defined(SNES_RP_PROBE)
++      s9x_port_finish_frame();
++#endif
+       if (IPPU.ColorsChanged)
+       {
+          uint32_t saved = PPU.CGDATA[0];
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -62,6 +62,29 @@
+ static uint8_t gba_pixels[GBA_BYTES];
+ static StripOutput reduced;
+ static FILE *gba_file;
++static unsigned refresh_count;
++static bool frame_finished;
++
++bool s9x_port_begin_frame(void)
++{
++    unsigned index = refresh_count++;
++    if (getenv("M5_SKIP") || (!getenv("M6_ALL") && index % 4)) return false;
++    reduced = (StripOutput){gba_pixels, 0, PPU.ScreenHeight};
++    return true;
++}
++
++void s9x_port_finish_frame(void)
++{
++    if (frame_finished || reduced.next_row != GBA_HEIGHT || reduced.height != PPU.ScreenHeight) {
++        fprintf(stderr, "invalid GBA refresh %u: %u rows\n", refresh_count - 1, reduced.next_row);
++        exit(1);
++    }
++    if (gba_file && fwrite(gba_pixels, 1, GBA_BYTES, gba_file) != GBA_BYTES) {
++        perror("GBA_OUT");
++        exit(1);
++    }
++    frame_finished = true;
++}
+
+ /* ---- audio: mix the way the device does ------------------------------ */
+ /* S9xMixSamples works in soundux.c's static MixBuffer/EchoBuffer, which hold
+@@ -1247,23 +1270,13 @@
+             prec_last = harness_pad0;
+         }
+         mouse_frame = frame;
+-        IPPU.RenderThisFrame = !getenv("M5_SKIP") &&
+-            (getenv("M6_ALL") || frame % 4 == 0);
+         trace_blocks = (frame >= trace_from);
+         if (trace_blocks) fprintf(stderr, "frame %u:\n", frame);
+         struct timespec ft0, ft1;
+         if (frame_us_log) clock_gettime(CLOCK_MONOTONIC, &ft0);
+-        const int drawn = IPPU.RenderThisFrame;
+-        if (drawn) reduced = (StripOutput){gba_pixels, 0, PPU.ScreenHeight};
++        frame_finished = false;
+         S9xMainLoop();
+-        if (drawn) {
+-            if (reduced.next_row != GBA_HEIGHT || reduced.height != PPU.ScreenHeight) {
+-                fprintf(stderr, "incomplete GBA frame %u: %u rows\n", frame, reduced.next_row);
+-                return 1;
+-            }
+-            if (gba_file && fwrite(gba_pixels, 1, GBA_BYTES, gba_file) != GBA_BYTES)
+-                return 1;
+-        }
++        const int drawn = frame_finished;
+         if (frame_us_log) {
+             clock_gettime(CLOCK_MONOTONIC, &ft1);
+             fprintf(frame_us_log, "%u %ld\n", frame,

@@ -1,0 +1,319 @@
+--- a/snes9x/src/soundux.c
++++ b/snes9x/src/soundux.c
+@@ -22,7 +22,6 @@
+
+ static struct {
+    int32_t wave[SOUND_BUFFER_SIZE];
+-   int32_t Echo [24000];
+    int32_t MixBuffer [SOUND_BUFFER_SIZE];
+    int32_t EchoBuffer [SOUND_BUFFER_SIZE];
+    int32_t FilterTaps [8];
+@@ -50,7 +49,7 @@
+ } *LocalState;
+
+ #define wave LocalState->wave
+-#define Echo LocalState->Echo
++_Static_assert(sizeof(*LocalState) <= 20992, "sound state exceeds 20.5 KiB");
+ #define MixBuffer LocalState->MixBuffer
+ #define EchoBuffer LocalState->EchoBuffer
+ #define FilterTaps LocalState->FilterTaps
+@@ -217,22 +216,11 @@
+ {
+    int32_t i;
+
+-   if (!SoundData.echo_write_enabled || Settings.DisableSoundEcho)
+-      byte = 0;
+-   if (byte && !SoundData.echo_enable)
+-   {
+-      memset(Echo, 0, sizeof(Echo));
+-      memset(Loop, 0, sizeof(Loop));
+-   }
+-
+-   SoundData.echo_enable = byte;
++   /* DSP writes still update APU.DSP, but never arm history reads. */
++   (void)byte;
++   SoundData.echo_enable = 0;
+    for (i = 0; i < NUM_CHANNELS; i++)
+-   {
+-      if (byte & (1 << i))
+-         SoundData.channels [i].echo_buf_ptr = EchoBuffer;
+-      else
+-         SoundData.channels [i].echo_buf_ptr = NULL;
+-   }
++      SoundData.channels[i].echo_buf_ptr = NULL;
+ }
+
+ void S9xSetEchoFeedback(int32_t feedback)
+@@ -771,61 +759,10 @@
+    int32_t J;
+    int32_t I;
+
+-   if (SoundData.echo_enable)
+-      memset(EchoBuffer, 0, sample_count * sizeof(EchoBuffer [0]));
+    memset(MixBuffer, 0, sample_count * sizeof(MixBuffer [0]));
+    MixStereo(sample_count);
+
+    /* Mix and convert waveforms */
+-   if (SoundData.echo_enable && SoundData.echo_buffer_size)
+-   {
+-      /* 16-bit stereo sound with echo enabled ... */
+-      if (FilterTapDefinitionBitfield == 0)
+-      {
+-         /* ... but no filter defined. */
+-         for (J = 0; J < sample_count; J++)
+-         {
+-            int32_t E = Echo [SoundData.echo_ptr];
+-            Echo[SoundData.echo_ptr++] = (E * SoundData.echo_feedback) / 128 + EchoBuffer [J];
+-
+-            if (SoundData.echo_ptr >= SoundData.echo_buffer_size)
+-               SoundData.echo_ptr = 0;
+-
+-            I = (MixBuffer[J] * SoundData.master_volume [J & 1] + E * SoundData.echo_volume [J & 1]) / VOL_DIV16;
+-            CLIP16(I);
+-            buffer[J] = I;
+-         }
+-      }
+-      else
+-      {
+-         /* ... with filter defined. */
+-         for (J = 0; J < sample_count; J++)
+-         {
+-            int32_t E;
+-            Loop [(Z - 0) & 15] = Echo [SoundData.echo_ptr];
+-                                             E =  Loop [(Z -  0) & 15] * FilterTaps [0];
+-            if (FilterTapDefinitionBitfield & 0x02) E += Loop [(Z -  2) & 15] * FilterTaps [1];
+-            if (FilterTapDefinitionBitfield & 0x04) E += Loop [(Z -  4) & 15] * FilterTaps [2];
+-            if (FilterTapDefinitionBitfield & 0x08) E += Loop [(Z -  6) & 15] * FilterTaps [3];
+-            if (FilterTapDefinitionBitfield & 0x10) E += Loop [(Z -  8) & 15] * FilterTaps [4];
+-            if (FilterTapDefinitionBitfield & 0x20) E += Loop [(Z - 10) & 15] * FilterTaps [5];
+-            if (FilterTapDefinitionBitfield & 0x40) E += Loop [(Z - 12) & 15] * FilterTaps [6];
+-            if (FilterTapDefinitionBitfield & 0x80) E += Loop [(Z - 14) & 15] * FilterTaps [7];
+-            E /= 128;
+-            Z++;
+-
+-            Echo[SoundData.echo_ptr++] = (E * SoundData.echo_feedback) / 128 + EchoBuffer[J];
+-
+-            if (SoundData.echo_ptr >= SoundData.echo_buffer_size)
+-               SoundData.echo_ptr = 0;
+-
+-            I = (MixBuffer[J] * SoundData.master_volume [J & 1] + E * SoundData.echo_volume [J & 1]) / VOL_DIV16;
+-            CLIP16(I);
+-            buffer[J] = I;
+-         }
+-      }
+-   }
+-   else
+    {
+       /* 16-bit mono or stereo sound, no echo */
+       for (J = 0; J < sample_count; J++)
+@@ -846,75 +783,10 @@
+    int32_t low_pass_factor_a = low_pass_range;
+    int32_t low_pass_factor_b = 0x10000 - low_pass_factor_a;
+
+-   if (SoundData.echo_enable)
+-      memset(EchoBuffer, 0, sample_count * sizeof(EchoBuffer [0]));
+    memset(MixBuffer, 0, sample_count * sizeof(MixBuffer [0]));
+    MixStereo(sample_count);
+
+    /* Mix and convert waveforms */
+-   if (SoundData.echo_enable && SoundData.echo_buffer_size)
+-   {
+-      /* 16-bit stereo sound with echo enabled ... */
+-      if (FilterTapDefinitionBitfield == 0)
+-      {
+-         /* ... but no filter defined. */
+-         for (J = 0; J < sample_count; J++)
+-         {
+-            int32_t *low_pass_sample = &MixOutputPrev[J & 0x1];
+-            int32_t E = Echo [SoundData.echo_ptr];
+-            Echo[SoundData.echo_ptr++] = (E * SoundData.echo_feedback) / 128 + EchoBuffer [J];
+-
+-            if (SoundData.echo_ptr >= SoundData.echo_buffer_size)
+-               SoundData.echo_ptr = 0;
+-
+-            I = (MixBuffer[J] * SoundData.master_volume [J & 1] + E * SoundData.echo_volume [J & 1]) / VOL_DIV16;
+-            CLIP16(I);
+-
+-            /* Apply low-pass filter */
+-            (*low_pass_sample) = ((*low_pass_sample) * low_pass_factor_a) + (I * low_pass_factor_b);
+-            /* 16.16 fixed point */
+-            (*low_pass_sample) >>= 16;
+-
+-            buffer[J] = (int16_t)(*low_pass_sample);
+-         }
+-      }
+-      else
+-      {
+-         /* ... with filter defined. */
+-         for (J = 0; J < sample_count; J++)
+-         {
+-            int32_t *low_pass_sample = &MixOutputPrev[J & 0x1];
+-            int32_t E;
+-            Loop [(Z - 0) & 15] = Echo [SoundData.echo_ptr];
+-            E =  Loop [(Z -  0) & 15] * FilterTaps [0];
+-            if (FilterTapDefinitionBitfield & 0x02) E += Loop [(Z -  2) & 15] * FilterTaps [1];
+-            if (FilterTapDefinitionBitfield & 0x04) E += Loop [(Z -  4) & 15] * FilterTaps [2];
+-            if (FilterTapDefinitionBitfield & 0x08) E += Loop [(Z -  6) & 15] * FilterTaps [3];
+-            if (FilterTapDefinitionBitfield & 0x10) E += Loop [(Z -  8) & 15] * FilterTaps [4];
+-            if (FilterTapDefinitionBitfield & 0x20) E += Loop [(Z - 10) & 15] * FilterTaps [5];
+-            if (FilterTapDefinitionBitfield & 0x40) E += Loop [(Z - 12) & 15] * FilterTaps [6];
+-            if (FilterTapDefinitionBitfield & 0x80) E += Loop [(Z - 14) & 15] * FilterTaps [7];
+-            E /= 128;
+-            Z++;
+-
+-            Echo[SoundData.echo_ptr++] = (E * SoundData.echo_feedback) / 128 + EchoBuffer[J];
+-
+-            if (SoundData.echo_ptr >= SoundData.echo_buffer_size)
+-               SoundData.echo_ptr = 0;
+-
+-            I = (MixBuffer[J] * SoundData.master_volume [J & 1] + E * SoundData.echo_volume [J & 1]) / VOL_DIV16;
+-            CLIP16(I);
+-
+-            /* Apply low-pass filter */
+-            (*low_pass_sample) = ((*low_pass_sample) * low_pass_factor_a) + (I * low_pass_factor_b);
+-            /* 16.16 fixed point */
+-            (*low_pass_sample) >>= 16;
+-
+-            buffer[J] = (int16_t)(*low_pass_sample);
+-         }
+-      }
+-   }
+-   else
+    {
+       /* 16-bit mono or stereo sound, no echo */
+       for (J = 0; J < sample_count; J++)
+@@ -1039,9 +911,7 @@
+
+ S9X_COLD_INIT bool S9xInitSound(int32_t buffer_ms, int32_t lag_ms)
+ {
+-   /* Pico port: LocalState is ~120 KB (Echo[24000] alone is 96 KB).
+-    * Lives in PSRAM — audio mix runs at sample rate, not opcode rate. */
+-   LocalState = port_alloc_psram(sizeof(*LocalState));
++   LocalState = port_alloc_sram(sizeof(*LocalState));
+    if (!LocalState)
+       return false;
+    memset(LocalState, 0, sizeof(*LocalState));
+--- a/snes9x/src/soundux.h
++++ b/snes9x/src/soundux.h
+@@ -135,6 +135,21 @@
+ void S9xStartSample(int32_t channel);
+
+ void S9xMixSamples(int16_t* buffer, int32_t sample_count);
++/* Call once per emulated video step at 44100 Hz, even when skipping video.
++ * Pass NULL for the sink on RP2350 to discard PCM. */
++static inline int S9xMixSilentFrame(bool pal, void (*sink)(int16_t *, int))
++{
++   static int16_t pcm[64 * 2];
++   const int frames = 44100 / (pal ? 50 : 60);
++   for (int left = frames; left > 0; left -= 64)
++   {
++      const int n = left < 64 ? left : 64;
++      S9xMixSamples(pcm, n * 2);
++      if (sink) sink(pcm, n);
++   }
++   return frames;
++}
++
+ void S9xMixSamplesLowPass(int16_t* buffer, int32_t sample_count, int32_t low_pass_range);
+ void S9xSetPlaybackRate(uint32_t rate);
+ #endif
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -466,22 +466,13 @@
+  * silence after a fixed time" fault off-hardware: the failure scales with how
+  * much mixing actually happens, so a harness that mixes at the right rate
+  * should show it too. */
+-static int16_t adbg_buf[1600 * 2];
+ static int      adbg_peak;
+ static uint32_t adbg_mixed;
+ static FILE    *adbg_audio_out;    /* AUDIO_OUT without MSU-1 */
+
+-/* Mix one video frame of audio: 735 samples at 60 fps, 882 for a PAL game at
+- * 50. Runs whenever something consumes audio -- AUDIODBG, the live window,
+- * or input record/replay -- and not otherwise, so plain headless runs stay
+- * exactly as they were. The mixer is part of the emulated machine (the sound
+- * driver reads back ENVX/ENDX, which mixing advances), so a recording must
+- * be replayed with mixing on exactly as it was recorded. */
+-static void mix_frame(void)
+-{
+-    const int n = 44100 / (Settings.PAL ? 50 : 60);
+-    harness_mix(adbg_buf, n);
+-    adbg_mixed += n;
++/* ENVX/ENDX must advance even during headless, non-rendered steps. */
++static void audio_chunk(int16_t *adbg_buf, int n)
++{
+     for (int i = 0; i < n * 2; i++) {
+         int v = adbg_buf[i] < 0 ? -adbg_buf[i] : adbg_buf[i];
+         if (v > adbg_peak) adbg_peak = v;
+@@ -492,6 +483,11 @@
+     if (live_on)
+         hsdl_audio(adbg_buf, n);
+ #endif
++}
++
++static void mix_frame(void)
++{
++    adbg_mixed += S9xMixSilentFrame(Settings.PAL, audio_chunk);
+ }
+
+ static void adbg_frame(uint32_t frame, uint32_t every)
+@@ -1003,6 +999,23 @@
+     if (!S9xInitDisplay()) { fprintf(stderr, "Display init failed\n"); return 1; }
+     if (!S9xInitGFX())     { fprintf(stderr, "GFX init failed\n");     return 1; }
+     if (getenv("M4_TEST")) test_save();
++    if (getenv("M5_ECHO")) {
++        Settings.DisableSoundEcho = false;
++        APU.DSP[APU_EON] = 255;
++        S9xSetEchoWriteEnable(1);
++        S9xSetEchoDelay(15);
++        S9xSetEchoEnable(255);
++        if (SoundData.echo_enable || !Settings.APUEnabled) abort();
++        for (int i = 0; i < NUM_CHANNELS; ++i)
++            if (SoundData.channels[i].echo_buf_ptr) abort();
++        int16_t tmp[128];
++        S9xMixSamplesLowPass(tmp, 128, 32768);
++        S9xMixSilentFrame(Settings.PAL, NULL);
++        S9xReset();
++        if (SoundData.echo_enable) abort();
++        Settings.DisableSoundEcho = true;
++        puts("M5 echo PASS");
++    }
+
+     printf("ROM: %s  PAL=%d  size=%ld\n", Memory.ROMName, Settings.PAL, romsize);
+
+@@ -1116,8 +1129,6 @@
+                    "RESET_AT wait until it ends\n");
+     }
+     if (pad_rec_path && !pad_rec_open(pad_rec_path, argv[0], rompath)) return 1;
+-    /* Mix every frame whenever audio is consumed: see mix_frame(). */
+-    const int mix_always = live_on || pad_play_path || pad_rec_path;
+ #if ENABLE_MSU1
+     const int msu_mixes = msu_on;   /* msu_mix_frame() owns the mixer then */
+ #else
+@@ -1126,7 +1137,7 @@
+
+     /* AUDIO_OUT on an ordinary run: dump the stream mix_frame() produces.
+      * (With MSU-1 active the MSU path owns AUDIO_OUT and the mix instead.) */
+-    if ((adbg_every || mix_always) && getenv("AUDIO_OUT") && !msu_mixes) {
++    if (getenv("AUDIO_OUT") && !msu_mixes) {
+         adbg_audio_out = fopen(getenv("AUDIO_OUT"), "wb");
+         if (!adbg_audio_out) perror(getenv("AUDIO_OUT"));
+     }
+@@ -1221,7 +1232,7 @@
+             prec_last = harness_pad0;
+         }
+         mouse_frame = frame;
+-        IPPU.RenderThisFrame = true;
++        IPPU.RenderThisFrame = !getenv("M5_SKIP");
+         trace_blocks = (frame >= trace_from);
+         if (trace_blocks) fprintf(stderr, "frame %u:\n", frame);
+         struct timespec ft0, ft1;
+@@ -1262,7 +1273,7 @@
+         if (!msu_mixes) {       /* else msu_mix_frame() already drained the mixer */
+             if (adbg_every)
+                 adbg_frame(frame, adbg_every);
+-            else if (mix_always)
++            else
+                 mix_frame();
+         }
+         save_guard(false);

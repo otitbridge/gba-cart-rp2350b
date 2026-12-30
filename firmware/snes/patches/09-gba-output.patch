@@ -1,0 +1,63 @@
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -57,6 +57,11 @@
+
+ #include "m2_host.h"
+ #include "m4_save.h"
++#include "../strip.h"
++
++static uint8_t gba_pixels[GBA_BYTES];
++static StripOutput reduced;
++static FILE *gba_file;
+
+ /* ---- audio: mix the way the device does ------------------------------ */
+ /* S9xMixSamples works in soundux.c's static MixBuffer/EchoBuffer, which hold
+@@ -258,6 +263,12 @@
+     if (start_row < 8 && s9x_port_strip_top_hook)
+         s9x_port_strip_top_hook((uint16_t *)strip_screen, SNES_WIDTH,
+                                 (int)start_row, (int)end_row);
++    if (!strip_copy(&reduced, (const uint16_t *)strip_screen,
++                    start_row, end_row, PPU.ScreenHeight)) {
++        fprintf(stderr, "unsupported strip %u..%u at height %u (start %u, next %u)\n",
++                start_row, end_row, PPU.ScreenHeight, reduced.height, reduced.next_row);
++        exit(1);
++    }
+     const uint8_t *src = strip_screen;
+     uint16_t      *dst = s9x_port_fb_window + start_row * FB_WIDTH;
+     for (uint32_t y = start_row; y <= end_row; y++) {
+@@ -998,6 +1009,10 @@
+
+     if (!S9xInitDisplay()) { fprintf(stderr, "Display init failed\n"); return 1; }
+     if (!S9xInitGFX())     { fprintf(stderr, "GFX init failed\n");     return 1; }
++    if (getenv("GBA_OUT")) {
++        gba_file = fopen(getenv("GBA_OUT"), "wb");
++        if (!gba_file) { perror("GBA_OUT"); return 1; }
++    }
+     if (getenv("M4_TEST")) test_save();
+     if (getenv("M5_ECHO")) {
+         Settings.DisableSoundEcho = false;
+@@ -1238,7 +1253,16 @@
+         struct timespec ft0, ft1;
+         if (frame_us_log) clock_gettime(CLOCK_MONOTONIC, &ft0);
+         const int drawn = IPPU.RenderThisFrame;
++        if (drawn) reduced = (StripOutput){gba_pixels, 0, PPU.ScreenHeight};
+         S9xMainLoop();
++        if (drawn) {
++            if (reduced.next_row != GBA_HEIGHT || reduced.height != PPU.ScreenHeight) {
++                fprintf(stderr, "incomplete GBA frame %u: %u rows\n", frame, reduced.next_row);
++                return 1;
++            }
++            if (gba_file && fwrite(gba_pixels, 1, GBA_BYTES, gba_file) != GBA_BYTES)
++                return 1;
++        }
+         if (frame_us_log) {
+             clock_gettime(CLOCK_MONOTONIC, &ft1);
+             fprintf(frame_us_log, "%u %ld\n", frame,
+@@ -1418,6 +1442,7 @@
+     if (live_bytes) return 1;
+     printf("done: %u frames\n", frames_run);
+     if (frame_us_log) fclose(frame_us_log);
++    if (gba_file && fclose(gba_file)) return 1;
+     if (adbg_audio_out) fclose(adbg_audio_out);
+     return 0;
+ }

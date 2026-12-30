@@ -1,0 +1,14 @@
+diff --git a/snes9x/src/port.h b/snes9x/src/port.h
+index 78c48d2..aed34f7 100644
+--- a/snes9x/src/port.h
++++ b/snes9x/src/port.h
+@@ -44,5 +44,9 @@
+  * named section that the rename does not touch, so the linker keeps it in
+  * flash. Only for code that never runs during gameplay. */
++#if defined(__APPLE__)
++#define S9X_COLD_INIT
++#else
+ #define S9X_COLD_INIT __attribute__((section(".text.s9x_cold_init")))
++#endif
+
+ #include "pixform.h"

@@ -1,0 +1,32 @@
+.program window_address
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    mov isr, x                 ; prepare SRAM prefix while /CS is idle
+    wait 0 gpio 20
+    mov osr, pins
+    in osr, 13
+    in null, 1
+    ; autopush at 14 shifted bits starts the DMA
+    out y, 13
+    mov y, ~y
+    jmp poll
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 13
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28              ; GPIO20 and 21 wrap to bits 28 and 29
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select             ; /CS high: new start address
+    jmp y-- request
+    jmp request                ; continue when the 32-bit scratch counter wraps
+.wrap

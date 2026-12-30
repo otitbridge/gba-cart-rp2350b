@@ -1,0 +1,21 @@
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -1247,7 +1247,8 @@
+             prec_last = harness_pad0;
+         }
+         mouse_frame = frame;
+-        IPPU.RenderThisFrame = !getenv("M5_SKIP");
++        IPPU.RenderThisFrame = !getenv("M5_SKIP") &&
++            (getenv("M6_ALL") || frame % 4 == 0);
+         trace_blocks = (frame >= trace_from);
+         if (trace_blocks) fprintf(stderr, "frame %u:\n", frame);
+         struct timespec ft0, ft1;
+@@ -1303,7 +1304,7 @@
+         save_guard(false);
+         check_guards();
+         if (state_csv) probe_step(state_csv, frame, drawn);
+-        if (dumpstep && frame >= dumpfrom && (frame - dumpfrom) % dumpstep == 0)
++        if (drawn && dumpstep && frame >= dumpfrom && (frame - dumpfrom) % dumpstep == 0)
+             dump_frame(outdir, tag, frame);
+         frames_run = frame + 1;
+ #if HARNESS_SDL

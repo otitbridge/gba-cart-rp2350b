@@ -1,0 +1,508 @@
+--- a/snes9x/src/dma.c
++++ b/snes9x/src/dma.c
+@@ -12,6 +12,21 @@
+ #if ENABLE_MSU1
+ #include "msu1.h"
+ #endif
++
++/* Resolve each byte, including transitions between SRAM and ROM.
++ * DMA already charged the bus cycles. */
++static bool save_bank(uint8_t bank)
++{
++   return (bank >= 0x70 && bank <= 0x7d) || (bank >= 0xf0 && bank <= 0xfe);
++}
++
++static uint8_t dma_read(uint8_t bank, uint16_t addr)
++{
++   int32_t cycles = CPU.Cycles;
++   uint8_t value = S9xGetByte(((uint32_t)bank << 16) | addr);
++   CPU.Cycles = cycles;
++   return value;
++}
+
+ /*modified per anomie Mode 5 findings */
+ static const int32_t HDMA_ModeByteCounts [8] =
+@@ -207,6 +222,7 @@
+       /* reflects extra cycle used by DMA */
+       CPU.Cycles += SLOW_ONE_CYCLE * (count + 1);
+
++      const bool mirrored = save_bank(d->ABank);
+       base = GetBasePointer((d->ABank << 16) + d->AAddress);
+       p    = d->AAddress;
+
+@@ -285,7 +301,7 @@
+             case 0x04:
+                do
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2104(Work);
+                   p += inc;
+                } while (--count > 0);
+@@ -296,7 +312,7 @@
+                {
+                   do
+                   {
+-                     Work = *(base + p);
++                     Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                      REGISTER_2118_linear(Work);
+                      p += inc;
+                   } while (--count > 0);
+@@ -305,7 +321,7 @@
+                {
+                   do
+                   {
+-                     Work = *(base + p);
++                     Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                      REGISTER_2118_tile(Work);
+                      p += inc;
+                   } while (--count > 0);
+@@ -317,7 +333,7 @@
+                {
+                   do
+                   {
+-                     Work = *(base + p);
++                     Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                      REGISTER_2119_linear(Work);
+                      p += inc;
+                   } while (--count > 0);
+@@ -326,7 +342,7 @@
+                {
+                   do
+                   {
+-                     Work = *(base + p);
++                     Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                      REGISTER_2119_tile(Work);
+                      p += inc;
+                   } while (--count > 0);
+@@ -335,7 +351,7 @@
+             case 0x22:
+                do
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2122(Work);
+                   p += inc;
+                } while (--count > 0);
+@@ -343,7 +359,7 @@
+             case 0x80:
+                do
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2180(Work);
+                   p += inc;
+                } while (--count > 0);
+@@ -351,7 +367,7 @@
+             default:
+                do
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   S9xSetPPU(Work, 0x2100 + d->BAddress);
+                   p += inc;
+                } while (--count > 0);
+@@ -368,18 +384,18 @@
+             {
+                while (count > 1)
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2118_linear(Work);
+                   p += inc;
+
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2119_linear(Work);
+                   p += inc;
+                   count -= 2;
+                }
+                if (count == 1)
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2118_linear(Work);
+                }
+             }
+@@ -387,18 +403,18 @@
+             {
+                while (count > 1)
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2118_tile(Work);
+                   p += inc;
+
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2119_tile(Work);
+                   p += inc;
+                   count -= 2;
+                }
+                if (count == 1)
+                {
+-                  Work = *(base + p);
++                  Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                   REGISTER_2118_tile(Work);
+                }
+             }
+@@ -408,18 +424,18 @@
+             /* DMA mode 1 general case */
+             while (count > 1)
+             {
+-               Work = *(base + p);
++               Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                S9xSetPPU(Work, 0x2100 + d->BAddress);
+                p += inc;
+
+-               Work = *(base + p);
++               Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                S9xSetPPU(Work, 0x2101 + d->BAddress);
+                p += inc;
+                count -= 2;
+             }
+             if (count == 1)
+             {
+-               Work = *(base + p);
++               Work = mirrored ? dma_read(d->ABank, p) : base[p];
+                S9xSetPPU(Work, 0x2100 + d->BAddress);
+             }
+          }
+@@ -428,25 +444,25 @@
+       {
+          do
+          {
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2100 + d->BAddress);
+             p += inc;
+             if (count <= 1)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2100 + d->BAddress);
+             p += inc;
+             if (count <= 2)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2101 + d->BAddress);
+             p += inc;
+             if (count <= 3)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2101 + d->BAddress);
+             p += inc;
+             count -= 4;
+@@ -456,25 +472,25 @@
+       {
+          do
+          {
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2100 + d->BAddress);
+             p += inc;
+             if (count <= 1)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2101 + d->BAddress);
+             p += inc;
+             if (count <= 2)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2102 + d->BAddress);
+             p += inc;
+             if (count <= 3)
+                break;
+
+-            Work = *(base + p);
++            Work = mirrored ? dma_read(d->ABank, p) : base[p];
+             S9xSetPPU(Work, 0x2103 + d->BAddress);
+             p += inc;
+             count -= 4;
+@@ -652,7 +668,8 @@
+             if (!p->LineCount || p->BAddress == 0x18)
+             {
+                byte &= ~mask;
+-               p->IndirectAddress += HDMAMemPointers [d] - HDMABasePointers [d];
++               if (HDMAMemPointers[d] && HDMABasePointers[d])
++                  p->IndirectAddress += HDMAMemPointers [d] - HDMABasePointers [d];
+                Memory.FillRAM [0x4305 + (d << 4)] = (uint8_t) p->IndirectAddress;
+                Memory.FillRAM [0x4306 + (d << 4)] = p->IndirectAddress >> 8;
+                continue;
+@@ -673,12 +690,14 @@
+                p->IndirectBank = p->ABank;
+                p->IndirectAddress = p->Address;
+             }
+-            HDMABasePointers [d] = HDMAMemPointers [d] = S9xGetMemPointer((p->IndirectBank << 16) + p->IndirectAddress);
++            HDMABasePointers [d] = HDMAMemPointers [d] = save_bank(p->IndirectBank) ? NULL :
++               S9xGetMemPointer((p->IndirectBank << 16) + p->IndirectAddress);
+          }
+          else
+             CPU.Cycles += SLOW_ONE_CYCLE;
+
+-         if (!HDMAMemPointers [d])
++         bool mirrored = save_bank(p->HDMAIndirectAddressing ? p->IndirectBank : p->ABank);
++         if (!mirrored && !HDMAMemPointers [d])
+          {
+             if (!p->HDMAIndirectAddressing)
+             {
+@@ -703,49 +722,59 @@
+             continue;
+          }
+
++         uint8_t line_data[4];
++         uint8_t *source = HDMAMemPointers[d];
++         if (mirrored)
++         {
++            for (int i = 0; i < HDMA_ModeByteCounts[p->TransferMode]; ++i)
++               line_data[i] = dma_read(p->IndirectBank, p->IndirectAddress + i);
++            source = line_data;
++         }
+          switch (p->TransferMode)
+          {
+             case 0:
+                CPU.Cycles += SLOW_ONE_CYCLE;
+-               S9xSetPPU(*HDMAMemPointers [d]++, 0x2100 + p->BAddress);
++               S9xSetPPU(*source++, 0x2100 + p->BAddress);
+                break;
+             case 5:
+                CPU.Cycles += 2 * SLOW_ONE_CYCLE;
+-               S9xSetPPU(*(HDMAMemPointers [d] + 0), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 1), 0x2101 + p->BAddress);
+-               HDMAMemPointers [d] += 2;
++               S9xSetPPU(*(source + 0), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 1), 0x2101 + p->BAddress);
++               source += 2;
+                /* fall through */
+             case 1:
+                CPU.Cycles += 2 * SLOW_ONE_CYCLE;
+-               S9xSetPPU(*(HDMAMemPointers [d] + 0), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 1), 0x2101 + p->BAddress);
+-               HDMAMemPointers [d] += 2;
++               S9xSetPPU(*(source + 0), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 1), 0x2101 + p->BAddress);
++               source += 2;
+                break;
+             case 2:
+             case 6:
+                CPU.Cycles += 2 * SLOW_ONE_CYCLE;
+-               S9xSetPPU(*(HDMAMemPointers [d] + 0), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 1), 0x2100 + p->BAddress);
+-               HDMAMemPointers [d] += 2;
++               S9xSetPPU(*(source + 0), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 1), 0x2100 + p->BAddress);
++               source += 2;
+                break;
+             case 3:
+             case 7:
+                CPU.Cycles += 4 * SLOW_ONE_CYCLE;
+-               S9xSetPPU(*(HDMAMemPointers [d] + 0), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 1), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 2), 0x2101 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 3), 0x2101 + p->BAddress);
+-               HDMAMemPointers [d] += 4;
++               S9xSetPPU(*(source + 0), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 1), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 2), 0x2101 + p->BAddress);
++               S9xSetPPU(*(source + 3), 0x2101 + p->BAddress);
++               source += 4;
+                break;
+             case 4:
+                CPU.Cycles += 4 * SLOW_ONE_CYCLE;
+-               S9xSetPPU(*(HDMAMemPointers [d] + 0), 0x2100 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 1), 0x2101 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 2), 0x2102 + p->BAddress);
+-               S9xSetPPU(*(HDMAMemPointers [d] + 3), 0x2103 + p->BAddress);
+-               HDMAMemPointers [d] += 4;
++               S9xSetPPU(*(source + 0), 0x2100 + p->BAddress);
++               S9xSetPPU(*(source + 1), 0x2101 + p->BAddress);
++               S9xSetPPU(*(source + 2), 0x2102 + p->BAddress);
++               S9xSetPPU(*(source + 3), 0x2103 + p->BAddress);
++               source += 4;
+                break;
+          }
++         if (!mirrored)
++            HDMAMemPointers[d] = source;
+          if (!p->HDMAIndirectAddressing)
+             p->Address += HDMA_ModeByteCounts [p->TransferMode];
+          p->IndirectAddress += HDMA_ModeByteCounts [p->TransferMode];
+--- a/snes9x/src/getset.c
++++ b/snes9x/src/getset.c
+@@ -1,5 +1,7 @@
+ /* This file is part of Snes9x. See LICENSE file. */
+
++#include <stdio.h>
++#include <stdlib.h>
+ #include "ppu.h"
+ #include "dsp.h"
+ #include "cpuexec.h"
+@@ -315,8 +317,9 @@
+       return Memory.FillRAM;
+    case MAP_DSP:
+       return Memory.FillRAM - 0x6000;
+-   case MAP_SA1RAM:
+-   case MAP_LOROM_SRAM:
++   case MAP_LOROM_SRAM:
++      return NULL;
++   case MAP_SA1RAM:
+    case MAP_SETA_DSP:
+       return Memory.SRAM;
+    case MAP_BWRAM:
+@@ -348,8 +351,9 @@
+       return Memory.FillRAM + (Address & 0xffff);
+    case MAP_DSP:
+       return Memory.FillRAM - 0x6000 + (Address & 0xffff);
+-   case MAP_SA1RAM:
+-   case MAP_LOROM_SRAM:
++   case MAP_LOROM_SRAM:
++      return NULL;
++   case MAP_SA1RAM:
+       return Memory.SRAM + (Address & 0xffff);
+    case MAP_BWRAM:
+       return Memory.BWRAM - 0x6000 + (Address & 0xffff);
+@@ -405,8 +409,8 @@
+          break;
+ #endif
+       default:
+-         CPU.PCBase = Memory.SRAM;
+-         break;
++         fprintf(stderr, "unsupported PC mapping at %06x\n", (unsigned)Address);
++         exit(1);
+       }
+    }
+
+--- a/snes9x/src/memmap.c
++++ b/snes9x/src/memmap.c
+@@ -155,7 +155,8 @@
+     * SRAM dwarfs what holding Memory.RAM / Memory.Map in SRAM gave us. */
+    Memory.RAM     = (uint8_t*)port_alloc_psram(RAM_SIZE);                   /* 128 KB */
+    Memory.VRAM    = (uint8_t*)port_alloc_psram(VRAM_SIZE);                  /* 64 KB */
+-   Memory.SRAM    = (uint8_t*)port_alloc_psram(SRAM_SIZE);                  /* 64 KB cold */
++   Memory.SRAM    = (uint8_t*)port_alloc_sram(SRAM_SIZE);
++   if (Memory.SRAM) memset(Memory.SRAM, 0, SRAM_SIZE);
+
+    /* Memory.Map (16 KB) lives in SRAM. Indexed on every CPU memory
+     * access: Memory.Map[(bank<<4) | (addr>>12)] resolves to a block
+@@ -423,7 +424,14 @@
+    }
+
+    bool Tales = Memory.ExtendedFormat == SMALLFIRST;
++   const uint8_t *h = Memory.ROM + 0x7fc0;
++   if (!Memory.LoROM || Memory.HiROM || Memory.ExtendedFormat ||
++       (h[21] != 0x20 && h[21] != 0x30) || h[22] > 2 || h[24] > 3)
++      return false;
+    InitROM(Tales);
++   if (Memory.SRAMSize != h[24] || Memory.SRAMMask >= SRAM_SIZE ||
++       Memory.SRAMMask != (h[24] ? (1024u << h[24]) - 1 : 0))
++      return false;
+    S9xReset();
+    return true;
+ }
+@@ -574,40 +582,8 @@
+            (Memory.ROMType & 0x0f) > 3 && (Memory.ROMType & 0xf0) == 0x30))
+          Settings.SA1 = true;
+
+-      if (Settings.SuperFX)
+-         SuperFXROMMap();
+-      else if (Settings.SA1)
+-         SA1ROMMap();
+-      else if ((Memory.ROMSpeed & ~0x10) == 0x25)
+-         TalesROMMap(Interleaved);
+-      else if (Memory.ExtendedFormat)
+-         JumboLoROMMap(Interleaved);
+-      else if (strncmp((char*) &Memory.ROM [0x7fc0], "SOUND NOVEL-TCOOL", 17) == 0 || strncmp((char*) &Memory.ROM [0x7fc0], "DERBY STALLION 96", 17) == 0)
+-      {
+-         LoROM24MBSMap();
+-         Settings.DSP1Master = false;
+-      }
+-      else if (strncmp((char*) &Memory.ROM [0x7fc0], "THOROUGHBRED BREEDER3", 21) == 0 || strncmp((char*) &Memory.ROM [0x7fc0], "RPG-TCOOL 2", 11) == 0)
+-      {
+-         SRAM512KLoROMMap();
+-         Settings.DSP1Master = false;
+-      }
+-      else if (strncmp((char*) &Memory.ROM [0x7fc0], "DEZAEMON  ", 10) == 0)
+-      {
+-         SRAM1024KLoROMMap();
+-         Settings.DSP1Master = false;
+-      }
+-      else if ((strncmp((char *) &Memory.ROM [0x7fc0], "ROCKMAN X  ", 11) == 0)|| (strncmp((char *) &Memory.ROM [0x7fc0], "MEGAMAN X  ", 11) == 0)|| (strncmp((char *) &Memory.ROM [0x7fc0], "demon's blazon", 14) == 0)|| (strncmp((char *) &Memory.ROM [0x7fc0], "demon's crest", 13) == 0))
+-         CapcomProtectLoROMMap();
+-      else if ((Memory.ROMSpeed & ~0x10) == 0x22 && strncmp(Memory.ROMName, "Super Street Fighter", 20) != 0)
+-         AlphaROMMap();
+-      else if (strncmp ((char *) &Memory.ROM [0x7fc0], "HITOMI3", 7) == 0)
+-      {
+-         Memory.SRAMSize = 3;
+-         LoROMMap();
+-      }
+-      else
+-         LoROMMap();
++      /* Exclude title-specific maps that assume larger backing stores. */
++      LoROMMap();
+    }
+
+    if (Memory.SRAMSize > 5)
+--- a/snes9x/src/memmap.h
++++ b/snes9x/src/memmap.h
+@@ -87,10 +87,7 @@
+ enum
+ {
+    RAM_SIZE = 0x20000,
+-   /* Back to the upstream 128 KB: SuperFX maps GSU RAM bank 71 at
+-    * Memory.SRAM + 0x10000 (SuperFXROMMap), and FxReset derives nRamBanks
+-    * from this. Memory.SRAM lives in PSRAM, so the extra 64 KB is free. */
+-   SRAM_SIZE = 0x20000,
++   SRAM_SIZE = 8192, /* Standard LoROM only. */
+    VRAM_SIZE = 0x10000,
+    FILLRAM_SIZE = 0x8000,
+ };
+--- a/tools/host-harness/harness.c
++++ b/tools/host-harness/harness.c
+@@ -56,6 +56,7 @@
+ static int live_on;
+
+ #include "m2_host.h"
++#include "m4_save.h"
+
+ /* ---- audio: mix the way the device does ------------------------------ */
+ /* S9xMixSamples works in soundux.c's static MixBuffer/EchoBuffer, which hold
+@@ -943,6 +944,7 @@
+     if (!Memory.LoROM || Memory.SRAMSize > 3 ||
+         Memory.ROM != rom + romsize % 32768) return 1;
+     S9xReset();
++    save_guard(true);
+     /* Reset always lands on SNES_JOYPAD; on device host_tick() flips the
+      * live controller when a USB mouse is present — mimic that here. */
+     if (mouse_enabled)
+@@ -1000,6 +1002,7 @@
+
+     if (!S9xInitDisplay()) { fprintf(stderr, "Display init failed\n"); return 1; }
+     if (!S9xInitGFX())     { fprintf(stderr, "GFX init failed\n");     return 1; }
++    if (getenv("M4_TEST")) test_save();
+
+     printf("ROM: %s  PAL=%d  size=%ld\n", Memory.ROMName, Settings.PAL, romsize);
+
+@@ -1262,6 +1265,7 @@
+             else if (mix_always)
+                 mix_frame();
+         }
++        save_guard(false);
+         check_guards();
+         if (state_csv) probe_step(state_csv, frame, drawn);
+         if (dumpstep && frame >= dumpfrom && (frame - dumpfrom) % dumpstep == 0)
+@@ -1386,6 +1390,7 @@
+         }
+     }
+     phase = "end";
++    save_guard(false);
+     S9xDeinitGFX();
+     port_alloc_free(strip_screen);
+     port_alloc_free(strip_sub);

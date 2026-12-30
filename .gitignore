@@ -8,3 +8,8 @@
 *.uf2
 gba-boot-logo.bin
 __pycache__/
+
+# Local SFC dumps and board logs
+*.sfc
+*.smc
+/output/weact-log-*.bin

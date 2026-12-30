@@ -9,6 +9,15 @@ _start:
     b start
     .fill 0xbc, 1, 0
 start:
+.ifdef SNES_DISPLAY_DIAG
+    @ Blue backdrop before copying the receiver into IWRAM.
+    mov r0, #0x05000000
+    mov r1, #0x7c00
+    strh r1, [r0]
+    mov r0, #0x04000000
+    mov r1, #0
+    strh r1, [r0]
+.endif
     mov r0, #0x12               @ IRQ mode stack
     msr cpsr_c, r0
     ldr sp, =0x03007fa0

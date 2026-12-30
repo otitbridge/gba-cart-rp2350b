@@ -1,0 +1,47 @@
+diff --git a/snes9x/src/memmap.c b/snes9x/src/memmap.c
+index c62ca8e..81ad486 100644
+--- a/snes9x/src/memmap.c
++++ b/snes9x/src/memmap.c
+@@ -215,9 +215,12 @@ S9X_COLD_INIT bool S9xInitMemory(void)
+    IPPU.ScreenColors = (uint16_t *)port_alloc_psram(256 * 9 * sizeof(uint16_t));
+    if (IPPU.ScreenColors) memset(IPPU.ScreenColors, 0, 256 * 9 * sizeof(uint16_t));
+    IPPU.DirectColors = IPPU.ScreenColors + 256;
+-   IPPU.TileCache  = (uint8_t*)port_alloc_psram(MAX_2BIT_TILES * 128);      /* ~512 KB */
++   /* Single renderer: consume all 64 pixels before the next conversion.
++    * Keep the full invalidation array for PPU VRAM writes. */
++   const size_t tile_bytes = 8 * 8;
++   IPPU.TileCache = (uint8_t*)port_alloc_sram(tile_bytes);
+    IPPU.TileCached = (uint8_t*)port_alloc_psram(MAX_2BIT_TILES);            /* 4 KB flags → PSRAM */
+-   if (IPPU.TileCache)  memset(IPPU.TileCache,  0, MAX_2BIT_TILES * 128);
++   if (IPPU.TileCache)  memset(IPPU.TileCache, 0, tile_bytes);
+    if (IPPU.TileCached) memset(IPPU.TileCached, 0, MAX_2BIT_TILES);
+
+    bytes0x2000 = (uint8_t *)port_alloc_psram(0x2000);                       /* 8 KB unmapped-region placeholder → PSRAM */
+diff --git a/snes9x/src/tile.h b/snes9x/src/tile.h
+index 8f86f08..a8c4854 100644
+--- a/snes9x/src/tile.h
++++ b/snes9x/src/tile.h
+@@ -7,7 +7,6 @@
+     uint32_t l; \
+     uint16_t *ScreenColors; \
+     uint8_t *pCache; \
+-    uint32_t TileNumber; \
+     uint32_t TileAddr
+
+ #define TILE_PREAMBLE_CODE() \
+@@ -15,13 +14,8 @@
+     if ((Tile & 0x1ff) >= 256) \
+        TileAddr += BG.NameSelect; \
+     TileAddr &= 0xffff; \
+-    pCache = &BG.Buffer[(TileNumber = (TileAddr >> BG.TileShift)) << 6]; \
+-    if (BG.Buffered [TileNumber] != (0x10|BG.Depth)) \
+-    { \
+-      BG.Buffered[TileAddr >> 4] = BG.Buffered[TileAddr >> 5] = BG.Buffered[TileAddr >> 6] = false; \
+-      BG.Buffered[TileNumber] = ConvertTile (pCache, TileAddr); \
+-    } \
+-    if (BG.Buffered [TileNumber] == BLANK_TILE) \
++    pCache = BG.Buffer; \
++    if (ConvertTile(pCache, TileAddr) == BLANK_TILE) \
+        return; \
+     if (BG.DirectColourMode) \
+        ScreenColors = &IPPU.DirectColors [((Tile >> 10) & BG.PaletteMask) << 8]; \
