@@ -98,3 +98,29 @@ target_link_libraries(cart_timing pico_stdlib hardware_vreg pico_multicore hardw
 pico_enable_stdio_usb(cart_timing 1)
 pico_enable_stdio_uart(cart_timing 0)
 pico_add_extra_outputs(cart_timing)
+
+# Standalone USB diagnostic. Use picotool load -v -x bme280_usb.elf.
+add_executable(bme280_usb EXCLUDE_FROM_ALL bme280_usb.c bme280.c)
+target_link_libraries(bme280_usb PRIVATE pico_stdlib hardware_i2c)
+pico_set_binary_type(bme280_usb no_flash)
+pico_enable_stdio_usb(bme280_usb 1)
+pico_enable_stdio_uart(bme280_usb 0)
+
+option(BME280_CART "Boot the embedded WeAct 3 weather display" OFF)
+if(BME280_CART)
+    set(weather_dir ${CMAKE_CURRENT_SOURCE_DIR}/homebrew)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/weather.gba
+        COMMAND ${CMAKE_C_COMPILER} -mcpu=arm7tdmi -mthumb -mthumb-interwork -O2
+            -Wall -Wextra -ffreestanding -nostdlib -I${CMAKE_CURRENT_SOURCE_DIR}
+            -Wl,-T,${weather_dir}/gba.ld ${weather_dir}/crt0.s ${weather_dir}/weather/main.c
+            -lgcc -o weather.elf
+        COMMAND ${ARM_OBJCOPY} -O binary weather.elf weather.gba
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/header.py weather.gba
+            --no-data --title WEACTBME280 --code BMEJ --boot-logo "${BOOT_LOGO_INPUT}"
+        DEPENDS homebrew/weather/main.c homebrew/crt0.s homebrew/gba.ld homebrew/glyph.h weather.h header.py "${BOOT_LOGO_INPUT}"
+        VERBATIM)
+    set_property(SOURCE embed.S APPEND PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/weather.gba)
+    target_compile_definitions(gba_cart_test PRIVATE BME280_CART=1)
+    target_sources(gba_cart_test PRIVATE bme280.c)
+    target_link_libraries(gba_cart_test hardware_i2c)
+endif()

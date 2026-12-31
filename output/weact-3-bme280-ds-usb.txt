@@ -1,0 +1,9 @@
+WEACT-GBA v6.3 rom=262144 offset=000000 window=000000 atrans=000/400/800/c00 mode=sram pick=old-rules source=builtin title=WEACTBME280 hold_bus=1 ad_drive=4mA-slow clk_sys=300000000 qmi_timing=60007404 qmi_rfmt=000492a8 qmi_rcmd=000000eb ready_us=14287
+USB bus test=PASS
+BME280 seq=10 status=b280 centiC=2417 centiRH=4043 deciHpa=10077
+BME280 seq=11 status=b280 centiC=2418 centiRH=4043 deciHpa=10077
+BME280 seq=12 status=b280 centiC=2416 centiRH=4043 deciHpa=10076
+BME280 seq=13 status=b280 centiC=2416 centiRH=4044 deciHpa=10077
+BME280 seq=14 status=b280 centiC=2416 centiRH=4044 deciHpa=10077
+BME280 seq=15 status=b280 centiC=2415 centiRH=4045 deciHpa=10076
+BME280 seq=16 status=b280 centiC=2414 centiRH=4044 deciHpa=10076

@@ -10,6 +10,12 @@
 test_rom:
 #ifdef CART_TIMING_BENCH
 .incbin "pattern.gba", 0, 0x2000
+#elif defined(BME280_CART)
+.incbin "weather.gba"
+.if (. - test_rom) > 0x3f000
+.error "weather ROM overlaps sensor data"
+.endif
+.space 0x40000 - (. - test_rom)
 #else
 .incbin "pattern.gba"
 #endif

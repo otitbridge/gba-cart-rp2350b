@@ -25,6 +25,12 @@ _Static_assert(ISLAND_WIDE_OFFSET + ISLAND_WIDE_STRIDE + sizeof(IslandWideFrame)
 static unsigned neon_buttons;
 #endif
 #include "water_protocol.h"
+#ifdef BME280_CART
+#include "weather.h"
+static const bool weather_demo = true;
+#else
+static const bool weather_demo = false;
+#endif
 
 #ifndef CART_AD_DRIVE
 #define CART_AD_DRIVE GPIO_DRIVE_STRENGTH_4MA
@@ -664,6 +670,8 @@ static void init_bus(void) {
 #ifdef CART_TIMING_BENCH
     memcpy(rom, test_rom, CODE_SIZE);
     fill_test_data();
+#elif defined(BME280_CART)
+    memcpy(rom, test_rom, sizeof rom);
 #else
     uint pick = end_record_pick();
     if (pick == PICK_OLD_RULES) {
@@ -961,6 +969,9 @@ static bool usb_test(void) {
          trace_ring[0] == 0 && trace_ring[1] == 0x63 &&
          trace_ring[2] == 0xffffff && trace_ring[3] == MARKER &&
          stamp_ring[0] <= stamp_ring[3] && stamp_ring[3] - stamp_ring[0] < 1000;
+#ifdef BME280_CART
+    if (ok) ok = check_burst(WEATHER_OFFSET / 2, sizeof(WeatherFrame) / 2);
+#endif
     if (water_demo && ok) ok = check_burst(WATER_OFFSET / 2, sizeof(WaterFrame) / 2);
     if (island_demo && ok) {
         const IslandControl *control = (const IslandControl *)(rom + ISLAND_CONTROL_OFFSET);
@@ -1168,10 +1179,40 @@ static void publish_island_frame(unsigned sequence, uint32_t due, IslandLoad *lo
 
 #define ISLAND_METRICS_OUTPUT ((volatile IslandBusStats *)(rom + ISLAND_BUS_STATS_OFFSET))
 
+#ifdef BME280_CART
+static void publish_weather(void) {
+    volatile WeatherFrame *out = (volatile WeatherFrame *)(rom + WEATHER_OFFSET);
+    WeatherFrame frame = {.sequence = out->sequence + 1, .status = WEATHER_ERROR};
+    if (!frame.sequence) frame.sequence = 1;
+    BmeReading reading;
+    if (bme280_read(&reading)) {
+        frame.status = WEATHER_OK;
+        frame.temperature = reading.temperature * 100 + (reading.temperature < 0 ? -0.5 : 0.5);
+        frame.humidity = reading.humidity * 100 + 0.5;
+        frame.pressure = reading.pressure * 10 + 0.5;
+    }
+    out->sequence = 0;
+    __dmb();
+    out->status = frame.status;
+    out->temperature = frame.temperature;
+    out->humidity = frame.humidity;
+    out->pressure = frame.pressure;
+    out->checksum = weather_checksum(&frame);
+    __dmb();
+    out->sequence = frame.sequence;
+    if (tud_cdc_connected())
+        printf("BME280 seq=%u status=%04x centiC=%d centiRH=%u deciHpa=%u\n",
+               frame.sequence, frame.status, frame.temperature, frame.humidity, frame.pressure);
+}
+#endif
+
 int main(void) {
     raise_clock();
     init_bus();
     stdio_init_all();
+#ifdef BME280_CART
+    bme280_init();
+#endif
     // Standalone snapshots after bus-ready: the DS menu runs first, so later
     // ones cover GBA mode. The marker adds one immediate snapshot.
     static const uint8_t snapshot_s[] = {1, 2, 3, 4, 5, 6, 8, 20, 40, 60};
@@ -1184,6 +1225,12 @@ int main(void) {
     if (island_profile_demo) publish_island_frame(++demo_frames, demo_due, &load, 30);
     for (;;) {
         uint32_t now = time_us_32();
+#ifdef BME280_CART
+        if ((int32_t)(now - demo_due) >= 0) {
+            demo_due = now + 1000000;
+            publish_weather();
+        }
+#endif
         if (island_metrics_demo) island_metrics_poll(now, ISLAND_METRICS_OUTPUT);
         if (island_profile_demo) {
             unsigned rate = island_request(&request_cursor);
@@ -1201,7 +1248,7 @@ int main(void) {
         // Large ROM on the DS: from 2 s on, no core0 code may fetch from the
         // flash while the DMA reads it, so core0 stops here for good.
         if (large_rom && !usb_session && time_us_32() - ready_us >= 2000000) park_core0();
-        if (!usb_session && !large_rom && !water_demo && !island_demo) {
+        if (!usb_session && !large_rom && !weather_demo && !water_demo && !island_demo) {
             if (!marker_saved && pio_interrupt_get(pio2, 1)) {
                 save_snapshot(0);
                 marker_saved = true;
@@ -1291,7 +1338,7 @@ int main(void) {
         if (ch == 't' && usb_session && !large_rom) {
             bool ok = usb_test();
             printf("USB bus test=%s\n", ok ? "PASS" : "FAIL");
-            if (ok && !water_demo && !island_demo)
+            if (ok && !weather_demo && !water_demo && !island_demo)
                 printf("snapshot=%s\n", save_snapshot(USB_TEST) ? "saved" : "full/error");
             if (ok && (water_demo || island_demo)) puts("snapshot=skipped (graphics demo)");
             stop_trace();  // re-arm so the observer is not left parked at the marker

@@ -18,6 +18,7 @@ WeAct RP2350B Core Boardと数個の外部部品を使い、自作GBA ROMを実�
 
 - [基板・組み立て・給電の実装ガイド](hardware/README.md)
 - [WeAct 2枚目の実機試験記録（約15 MiBのROM・水面・リアルタイム3D）](hardware/weact-second-board.md)
+- [WeAct 3枚目のBME280配線・初代DSでの温度・湿度・気圧表示](hardware/weact-third-board.md)
 - [ファームウェアのビルドとROMの書き込み](firmware/README.md#ビルド)
 - [ライセンスと適用範囲](LICENSE.md)
 - [第三者の設計・依存コードの出典](THIRD_PARTY_NOTICES.md)
