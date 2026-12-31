@@ -1,0 +1,43 @@
+U7 GP0 JEDEC=1f8901 SFDP=53464450
+SFDP v1.0 bytes=16777216
+checked=1 MiB
+checked=2 MiB
+checked=3 MiB
+checked=4 MiB
+checked=5 MiB
+checked=6 MiB
+checked=7 MiB
+checked=8 MiB
+checked=9 MiB
+checked=10 MiB
+checked=11 MiB
+checked=12 MiB
+checked=13 MiB
+checked=14 MiB
+checked=15 MiB
+checked=16 MiB
+repeat=OK FF=16777216/16777216
+SR2=02 QE=1
+program 000000 4096 bytes OK
+program 800000 4096 bytes OK
+program fff000 4096 bytes OK
+verify 000000 4096 bytes OK
+verify 800000 4096 bytes OK
+verify fff000 4096 bytes OK
+base=15000000 cmd=03 kHz=15000 delay=0 errors=0/3072 us=6727
+base=15000000 cmd=6b kHz=18750 delay=1 errors=0/3072 us=1500
+base=15000000 cmd=eb kHz=18750 delay=1 errors=0/3072 us=1467
+base=11000000 cmd=eb kHz=18750 delay=1 errors=0/3072 us=1459
+base=15000000 cmd=6b kHz=37500 delay=1 errors=0/3072 us=840
+base=15000000 cmd=eb kHz=37500 delay=1 errors=0/3072 us=811
+base=11000000 cmd=eb kHz=37500 delay=1 errors=0/3072 us=798
+base=15000000 cmd=6b kHz=75000 delay=2 errors=0/3072 us=525
+base=15000000 cmd=eb kHz=75000 delay=2 errors=0/3072 us=506
+base=11000000 cmd=eb kHz=75000 delay=2 errors=0/3072 us=476
+erase 000000 4096 bytes OK
+erase 800000 4096 bytes OK
+erase fff000 4096 bytes OK
+blank 000000 4096 bytes OK
+blank 800000 4096 bytes OK
+blank fff000 4096 bytes OK
+U7 test PASS

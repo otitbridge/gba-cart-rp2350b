@@ -442,7 +442,7 @@ static void xb_all(void) {
 static void xip_bench(void) {
     vreg_set_voltage(VREG_VOLTAGE_1_20);
     sleep_ms(2);
-    hard_assert(set_sys_clock_khz(SYS_KHZ, false));
+    hard_assert(set_sys_clock_khz(CART_SYS_KHZ, false));
     multicore_reset_core1();  // its SRAM prefetch would answer before the flash
     // A hang reboots into the flash firmware instead of needing a replug.
     printf("previous run stopped at step %08lx\n", (unsigned long)watchdog_hw->scratch[0]);

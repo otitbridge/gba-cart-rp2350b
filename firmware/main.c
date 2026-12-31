@@ -126,6 +126,11 @@ enum { SLOT_MAGIC = 0x4c414247, LARGE_MAX = 0x800000 };
 enum { LAYOUT_IDENTITY, LAYOUT_8M, LAYOUT_BIG };
 static uint32_t rom_bytes = ROM_SIZE;
 static uint32_t large_phys, large_virt;
+#ifdef U7_CART
+enum { CART_CS_INDEX = 1 };
+#else
+enum { CART_CS_INDEX = 0 };
+#endif
 static uint large_layout = LAYOUT_IDENTITY;
 static uint large_bits;        // halfword index width of PIO2's window (twice the ROM)
 static uint large_window = 2;  // flash window / ROM size; the bench `W` command uses 1
@@ -641,6 +646,13 @@ static void chain_dma(PIO pio) {
 // the ROM twice, so the window still mirrors the ROM; above that the second
 // half is whatever the flash holds.
 static void init_flash_path(void) {
+#ifdef U7_CART
+    uint bits = 23;
+    const uint entry = cart_address_u7_wrap_target;
+    uint offset = pio_add_program(pio2, &cart_address_u7_program);
+    pio_sm_config cfg = cart_address_u7_program_get_default_config(offset);
+#else
+    const uint entry = cart_address_flash_wrap_target;
     uint bits = large_bits - (large_window == 1);  // halfword index width of the window
     uint16_t code[32];
     pio_program_t program = cart_address_flash_program;
@@ -651,19 +663,52 @@ static void init_flash_path(void) {
     program.instructions = code;
     uint offset = pio_add_program(pio2, &program);
     pio_sm_config cfg = cart_address_flash_program_get_default_config(offset);
+#endif
     sm_config_set_in_pins(&cfg, AD);
     sm_config_set_jmp_pin(&cfg, CS);
     sm_config_set_in_shift(&cfg, false, true, bits + 1);
     sm_config_set_out_shift(&cfg, true, false, 32);
-    hard_assert(pio_sm_init(pio2, 0, offset + cart_address_flash_wrap_target, &cfg) == PICO_OK);
+    hard_assert(pio_sm_init(pio2, 0, offset + entry, &cfg) == PICO_OK);
     seed_register(pio2, 0, pio_x, (XIP_NOCACHE_NOALLOC_BASE + large_virt) >> (bits + 1));
     chain_dma(pio2);
 }
+
+#ifdef U7_CART
+// The firmware executes in SRAM. Keep U6 available for reboot and logging.
+static void select_u7(void) {
+    rom_pick = "U7";
+    rom_bytes = 0x1000000;
+    large_phys = large_virt = 0x1000000;
+    large_bits = 23;
+    rom_from_slot = true;
+    gpio_pull_up(WEACT_STUDIO_RP2350B_PSRAM_CS_PIN);
+    gpio_set_function(WEACT_STUDIO_RP2350B_PSRAM_CS_PIN, GPIO_FUNC_XIP_CS1);
+    pads_qspi_hw->io[0] = 2u << PADS_QSPI_GPIO_QSPI_SCLK_DRIVE_LSB |
+                          PADS_QSPI_GPIO_QSPI_SCLK_SLEWFAST_BITS;
+    for (uint i = 1; i <= 4; ++i)
+        hw_clear_bits(&pads_qspi_hw->io[i], PADS_QSPI_GPIO_QSPI_SD0_SCHMITT_BITS);
+    qmi_hw->m[1].timing = (3u << QMI_M1_TIMING_COOLDOWN_LSB) |
+                          (4u << QMI_M1_TIMING_RXDELAY_LSB) | 4u;
+    qmi_hw->m[1].rcmd = 0xeb;
+    qmi_hw->m[1].rfmt = QMI_M1_RFMT_RESET |
+        QMI_M1_RFMT_ADDR_WIDTH_VALUE_Q << QMI_M1_RFMT_ADDR_WIDTH_LSB |
+        QMI_M1_RFMT_SUFFIX_WIDTH_VALUE_Q << QMI_M1_RFMT_SUFFIX_WIDTH_LSB |
+        QMI_M1_RFMT_DUMMY_WIDTH_VALUE_Q << QMI_M1_RFMT_DUMMY_WIDTH_LSB |
+        QMI_M1_RFMT_DATA_WIDTH_VALUE_Q << QMI_M1_RFMT_DATA_WIDTH_LSB |
+        QMI_M1_RFMT_SUFFIX_LEN_VALUE_8 << QMI_M1_RFMT_SUFFIX_LEN_LSB |
+        QMI_M1_RFMT_DUMMY_LEN_VALUE_16 << QMI_M1_RFMT_DUMMY_LEN_LSB;
+    __dsb();
+}
+#endif
 
 static void init_bus(void) {
 #ifdef CART_TIMING_BENCH
     memcpy(rom, test_rom, CODE_SIZE);
     fill_test_data();
+#else
+#ifdef U7_CART
+    select_u7();
+    large_rom = true;
 #else
     uint pick = end_record_pick();
     if (pick == PICK_OLD_RULES) {
@@ -674,6 +719,7 @@ static void init_bus(void) {
         large_rom = pick == PICK_BIG;
         rom_from_slot = large_rom;
     }
+#endif
     memcpy(rom, large_rom ? LARGE_IMAGE : rom_from_slot ? ROM_SLOT : test_rom, sizeof rom);
     water_demo = rom_from_slot && !large_rom &&
                  memcmp(rom + 0xa0, WATER_HEADER_ID, sizeof WATER_HEADER_ID - 1) == 0;
@@ -727,7 +773,9 @@ static void init_bus(void) {
         memset(rom + ISLAND_DMA_WORK_DEST, 0, sizeof(uint32_t));
     }
     if (large_rom) {
+#ifndef U7_CART
         set_flash_continuous();
+#endif
         map_large_window();
     }
 #endif
@@ -1281,12 +1329,12 @@ int main(void) {
                               (unsigned long)rom_bytes, (unsigned long)large_phys, (unsigned long)large_virt,
                               (unsigned long)(qmi_hw->atrans[0] & 0xfff), (unsigned long)(qmi_hw->atrans[1] & 0xfff),
                               (unsigned long)(qmi_hw->atrans[2] & 0xfff), (unsigned long)(qmi_hw->atrans[3] & 0xfff), large_rom ? "sram+flash" : "sram", rom_pick,
-                              rom_from_slot ? "slot" : "builtin", (const char *)rom + 0xa0,
+                              CART_CS_INDEX ? "U7" : rom_from_slot ? "slot" : "builtin", (const char *)rom + 0xa0,
                               (unsigned)CART_HOLD_BUS, (unsigned[]){2, 4, 8, 12}[gpio_get_drive_strength(AD + 8)],
                               gpio_get_slew_rate(AD + 8) == GPIO_SLEW_RATE_FAST ? "-fast" : "-slow",
                               (unsigned long)clock_get_hz(clk_sys),
-                              (unsigned long)qmi_hw->m[0].timing, (unsigned long)qmi_hw->m[0].rfmt,
-                              (unsigned long)qmi_hw->m[0].rcmd, (unsigned long)ready_us);
+                              (unsigned long)qmi_hw->m[CART_CS_INDEX].timing, (unsigned long)qmi_hw->m[CART_CS_INDEX].rfmt,
+                              (unsigned long)qmi_hw->m[CART_CS_INDEX].rcmd, (unsigned long)ready_us);
         if (ch == 't' && usb_session && large_rom) puts("USB bus test=unavailable (large ROM: PIO2 serves the flash part)");
         if (ch == 't' && usb_session && !large_rom) {
             bool ok = usb_test();

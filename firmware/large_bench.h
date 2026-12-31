@@ -87,6 +87,7 @@ static uint lb_errors(bool flash, uint first_waits, uint later_waits, bool busy)
 
 static void large_bench(uint window) {
     xb_safe_xip();  // the SRAM-only bench starts without XIP set up
+#ifndef U7_CART
     uint pick = end_record_pick();
     rom_bytes = pick == PICK_BIG ? rom_bytes : pick == PICK_OLD_RULES ? large_size() : ROM_SIZE;
     rom_from_slot = rom_bytes > ROM_SIZE;
@@ -97,9 +98,10 @@ static void large_bench(uint window) {
         puts("END large");
         return;
     }
+#endif
     vreg_set_voltage(VREG_VOLTAGE_1_20);
     sleep_ms(2);
-    hard_assert(set_sys_clock_khz(SYS_KHZ, false));
+    hard_assert(set_sys_clock_khz(CART_SYS_KHZ, false));
     watchdog_enable(5000, true);
 
     // Replace the normal path (PIO1 SRAM program, PIO2 observer) with the
@@ -111,8 +113,14 @@ static void large_bench(uint window) {
     stop_trace();
     pio_clear_instruction_memory(pio1);
     pio_clear_instruction_memory(pio2);
+#ifdef U7_CART
+    select_u7();
+    window = 1;
+#endif
     memcpy(rom, LARGE_IMAGE, ROM_SIZE);
+#ifndef U7_CART
     set_flash_continuous();
+#endif
     map_large_window();
     large_rom = true;
     load_address_program(true);
@@ -139,8 +147,8 @@ static void large_bench(uint window) {
            (unsigned long)(qmi_hw->atrans[0] & 0xfff), (unsigned long)(qmi_hw->atrans[1] & 0xfff),
            (unsigned long)(qmi_hw->atrans[2] & 0xfff), (unsigned long)(qmi_hw->atrans[3] & 0xfff),
            (const char *)rom + 0xa0,
-           (unsigned long)qmi_hw->m[0].timing, (unsigned long)qmi_hw->m[0].rfmt,
-           (unsigned long)qmi_hw->m[0].rcmd);
+           (unsigned long)qmi_hw->m[CART_CS_INDEX].timing, (unsigned long)qmi_hw->m[CART_CS_INDEX].rfmt,
+           (unsigned long)qmi_hw->m[CART_CS_INDEX].rcmd);
     // The SRAM copy must match the image in the flash (read by physical
     // address, past the translation), and the image the formula.
     uint copy_bad = 0, formula_bad = 0;
@@ -154,7 +162,7 @@ static void large_bench(uint window) {
     // offsets are printed; `a` is the halfword before the edge.
     lb_edge("sram_part_end", 0x1ffff, 0x1fff8, 3, 1);
     lb_edge("flash_part_start", 0x1ffff, 0x20000, 8, 8);
-    for (uint e = 0x200000; large_layout != LAYOUT_IDENTITY && e + XB_SEQ <= rom_bytes / 2; e += 0x200000)
+    for (uint e = 0x200000; (CART_CS_INDEX || large_layout != LAYOUT_IDENTITY) && e + XB_SEQ <= rom_bytes / 2; e += 0x200000)
         lb_edge("translation_window_edge", e - 1, e, 8, 8);
     lb_edge("rom_end", rom_bytes / 2 - 1, (rom_bytes / 2 - XB_SEQ) & ~7u, 8, 8);
     lb_sram_after("sram_after_rom_end", rom_bytes / 2 - 1);

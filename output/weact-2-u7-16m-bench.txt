@@ -1,0 +1,20 @@
+large rom=16777216 offset=1000000 window=1000000 x1 atrans=000/400/800/c00 title=WEACTLARG16M qmi timing=c0000404 rfmt=000492a8 rcmd=000000eb
+sram_copy_bad=0 image_formula_bad=0 (sampled)
+first_ns,sram=86,flash=420,flash_after_4_2_read=556
+edge,sram_part_end,a=03fffe,start=03fff0,ws=3/1,first_after_a_max_ns=90/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,flash_part_start,a=03fffe,start=040000,ws=8/8,first_after_a_max_ns=90/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,translation_window_edge,a=3ffffe,start=400000,ws=8/8,first_after_a_max_ns=556/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,translation_window_edge,a=7ffffe,start=800000,ws=8/8,first_after_a_max_ns=556/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,translation_window_edge,a=bffffe,start=c00000,ws=8/8,first_after_a_max_ns=556/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,rom_end,a=fffffe,start=fffff0,ws=8/8,first_after_a_max_ns=453/64,errors_after_a=0/8192,errors_at_start=0/8192
+edge,sram_after_rom_end,a=fffffe,sram_burst_after_a,ws=3/1,errors=0/8192
+errors,sram_ws0_3_1,0/8192
+errors,sram_ws0_4_2,0/8192
+errors,sram_ws0_3_1_back_to_back,0/8192
+errors,flash_ws2_8_8,0/8192
+errors,flash_ws2_8_8_back_to_back,0/8192
+errors,flash_ws0_8_2_back_to_back,0/8192
+errors,flash_ws0_4_2_back_to_back,4096/8192
+timeouts=0 stalls=0
+END large
+WEACT-GBA v6.3 rom=16777216 offset=1000000 window=1000000 atrans=000/400/800/c00 mode=sram+flash pick=U7 source=U7 title=WEACTLARG16M hold_bus=1 ad_drive=4mA-slow clk_sys=300000000 qmi_timing=c0000404 qmi_rfmt=000492a8 qmi_rcmd=000000eb ready_us=15613

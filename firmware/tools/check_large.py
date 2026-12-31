@@ -1,4 +1,4 @@
-"""Run the large-ROM test (large.S, 512 KiB to 0xeff000 bytes) in Unicorn for one round.
+"""Run the large-ROM test (large.S, 512 KiB to 16 MiB) in Unicorn for one round.
 
 Checks the intact image (seven green bands, zero results, one round) and
 copies with one corrupted word in the flash part (the five tests that read
@@ -65,7 +65,7 @@ def png(vram, path):
 
 
 rom = bytearray(Path(sys.argv[1]).read_bytes())
-assert 0x80000 <= len(rom) <= 0xEFF000 and len(rom) % 0x1000 == 0 and rom[0xB2] == 0x96
+assert 0x80000 <= len(rom) <= 0x1000000 and len(rom) % 0x1000 == 0 and rom[0xB2] == 0x96
 assert (sum(rom[0xA0:0xBE]) + 0x19) % 256 == 0
 
 phases, colors, results, rounds, vram = run(rom)

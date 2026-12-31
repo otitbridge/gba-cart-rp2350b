@@ -4,6 +4,7 @@
 
 | 試験 | 初代DSでの結果 |
 |---|---|
+| U7増設後の16 MiB試験ROM `WEACTLARG16M` | **15周（`0x0F`）完了、全7項目で累積不一致0件** |
 | 上限サイズの試験ROM `WEACTLARGMAX` | **10周、7項目すべて累積エラー0件**。1枚目と同じ基準で合格 |
 | 水面デモ `WEACTWATER` | **起動・波の表示・停止・再開を確認**。左上の点が緑の状態で水面が揺れ、Aボタンで切り替えられた |
 | 3Dデモ **ISLAND ORBIT**（`WEACTISLAND`） | **カメラが島を一周、実表示は約30 fps、`ERR` は0件** |
@@ -163,3 +164,63 @@ MacのUSB給電では帆船版の初回描画が10.58 ms。DSからの要求が�
 - **ROMの切り替え**は、DSから抜いた状態でSW1をUSB側にしてMacへつなぎ、`write_rom.py` で対象の `.gba` を書き込む。DSで試すときはUSBを外してSW1をGBA側にし、電源を切ったDSのSlot-2に挿す。[書き込み手順](../firmware/README.md#romスロットとhomebrew)・[実機試験の手順](../firmware/README.md#実機試験の手順)
 - **水面デモの再現性試験**は後日。冷起動5回と10分間の連続動作で、電源断や表示停止がなく、約9分で波形の16ビット連番が一周した後もAボタンで表示を切り替えられるか確認する。緑の点は更新が続いている指標で、単発の照合失敗を数える機能は未実装。
 - **双方向通信**は後日。GBA側の十字キー入力を `/WR` でRP2350Bへ送り、波の強さなどに反映する案がある。GBA・GBA SPでの起動、消費電流の測定、セーブ対応も残っている。[残作業一覧](../remaining-work.md)
+
+## U7 増設フラッシュ
+
+2枚目の裏面に[秋月電子 132062・ルネサス AT25QF128A-SHB](https://akizukidenshi.com/catalog/g/g132062/)（128 Mbit、16 MiB）を実装した。GP0で選択する。JEDEC IDは `1F 89 01`、SFDPの容量は16,777,216バイト。[メーカー資料](https://www.renesas.com/en/document/dst/at25sf128aat25qf128a-datasheet?r=1608571)
+
+[全域の反復読み出し](../output/weact-2-u7-read.txt)と[先頭・中央・末尾の各4 KiBの書き込み、照合、消去](../output/weact-2-u7-write.txt)に合格した。
+
+### Quad SPIとXIPの実測
+
+RP2350Bのシステムクロックは150 MHz。U7のSR2は `0x02`（QE=1）。GP0をXIP CS1に切り替え、QMIのM1で通常窓 `0x11000000` とキャッシュを通さない窓 `0x15000000` を確認した。各窓のオフセット `0x000000`、`0x800000`、`0xFFF000` にある各4 KiBをアドレスごとに異なる既知パターンと比較した。
+
+| SCK | RXDELAY | 6Bh 非キャッシュ | EBh 非キャッシュ | EBh 通常窓 |
+|---|---:|---:|---:|---:|
+| 18.75 MHz | 1 | 1500 µs | 1467 µs | 1459 µs |
+| 37.5 MHz | 1 | 840 µs | 811 µs | 798 µs |
+| 75 MHz | 2 | 525 µs | 506 µs | 476 µs |
+
+各設定で計12 KiB（3,072ワード）をCPUが256バイトずつ読み出した時間の合計。設定ごとにキャッシュを無効化してから測定した。比較用の03h・15 MHzは6727 µs。全10条件で不一致0件。75 MHzのEBh通常窓は約25.8 MB/s。これはRAM上の診断コードによるデータ読み出しの結果で、DS接続時のバス応答時間やU7上の命令実行は未測定。[USB実測ログ](../output/weact-2-u7-xip.txt)
+
+### 再試験
+
+[ビルド環境](../firmware/README.md#ビルド)を用意し、DSから外した2枚目をUSB側でBOOTSEL接続する。下記は書き込みを伴う試験。JEDEC IDと容量が一致し、全16 MiBが2回の読み出しで一致して全バイトFFの場合に、指定の3セクタに書き込む。試験中は電源を維持し、最後に各セクタの消去と `U7 test PASS` を確認する。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-logo.bin
+cmake -S firmware -B build/external-flash/xip -G Ninja -DCMAKE_BUILD_TYPE=Release -DU7_XIP_TEST=ON
+cmake --build build/external-flash/xip --target external_flash_probe
+picotool load -v -x build/external-flash/xip/external_flash_probe.elf
+```
+
+USBシリアルを開くと試験を開始する。読み取り専用で確認する場合は別のビルド先で `U7_XIP_TEST=OFF`、`U7_WRITE_TEST=OFF` を指定する。[診断コード](../firmware/external_flash_probe.c)
+
+### U7の16 MiB自作試験ROM（WEACTLARG16M）
+
+製作者が初代DSのSlot-2でGBAモードを起動し、1周目と15周目の完了時に7本の帯がすべて緑であることを確認した。最下段の周回数は16進表示で、`F` は15周を表す。各帯は不一致を累積するため、**15周を通じて全7項目で不一致は0件**。オンボード版で採用した10周連続エラー0件の基準を満たした。
+
+[試験ROM](../firmware/large.S)はSRAMとフラッシュの連続・ランダム読み出し、DMA3転送、Thumbコードからの読み出し、両領域の交互アクセス、プリフェッチを切った読み出しを検査する。
+
+U7全体に `large.S` の16 MiB版を格納した。ヘッダとコードは先頭8 KiB、以降は `header.py` と同じ式で生成した検査データ。書き込み後に16,777,216バイトを読み戻し、全バイト一致、実機試験時のCRC32は `0359a2b2`。起動ヘッダの入力によりCRC32は変わる。起動時に先頭256 KiBをSRAMへコピーし、残りはU7からEBh・75 MHzで供給する。末尾の半語を送った後は次の選択まで先読みを停止する。
+
+#### USB単体試験と適用範囲
+
+[2枚目のUSB単体試験と起動情報](../output/weact-2-u7-16m-bench.txt)では、SRAMのWS0 3/1とU7のWS2 8/8で通常・連続バーストとも各0/8192件、末尾直後のSRAM読み出しも0/8192件。U7をWS0 4/2で連続アクセスした場合は4096/8192件の不一致。試験ROMはU7側をWS2 8/8で読む。実機での合格は、この待ち時間を設定する自作試験ROMについての結果である。
+
+#### 再現手順
+
+`U7_CART=ON` の専用ファームはU7の先頭から16 MiBの画像を読み込む。`u7_install` はこの自作試験ROM専用で、先頭8 KiBと検査データの生成式を使って書き込む。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-logo.bin
+cmake -S firmware -B build/external-flash/cart -G Ninja -DCMAKE_BUILD_TYPE=Release -DU7_CART=ON
+cmake --build build/external-flash/cart --target u7_install cart_timing gba_cart_test
+```
+
+DSから外し、USB側で対象の2枚目だけをBOOTSEL接続する。U6の既存ファームとログは事前に別名でバックアップする。各段階でUSBシリアルを閉じ、次の転送前にBOOTSELで再接続する。
+
+1. 空のU7に対し `picotool load -v -x build/external-flash/cart/u7_install.elf`。USBシリアルを開くと書き込みが始まる。既存ビットと競合した場合は停止する。完了時に `INSTALL PASS` とCRC32を確認する。
+2. `picotool load -v -x build/external-flash/cart/cart_timing.elf` でRAM試験を起動し、USBシリアルから大文字の `L` を送る。
+3. `picotool load -v -x build/external-flash/cart/gba_cart_test.uf2` でU6を更新する。USBシリアルから `i` を送って `source=U7 title=WEACTLARG16M` を確認する。
+4. USBを抜き、SW1をGBA側に切り替え、電源を切った初代DSのSlot-2に挿してGBAモードで起動する。7本の帯は灰色が未実行、黄色が試験中、緑が正常、赤が不一致。最下段に完了周回数が16進で表示される。

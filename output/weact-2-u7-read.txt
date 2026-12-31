@@ -1,0 +1,19 @@
+U7 GP0 JEDEC=1f8901 SFDP=53464450
+SFDP v1.0 bytes=16777216
+checked=1 MiB
+checked=2 MiB
+checked=3 MiB
+checked=4 MiB
+checked=5 MiB
+checked=6 MiB
+checked=7 MiB
+checked=8 MiB
+checked=9 MiB
+checked=10 MiB
+checked=11 MiB
+checked=12 MiB
+checked=13 MiB
+checked=14 MiB
+checked=15 MiB
+checked=16 MiB
+repeat=OK FF=16777216/16777216

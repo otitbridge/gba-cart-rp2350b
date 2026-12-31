@@ -204,3 +204,41 @@ stop:
 end_burst:
     wait 1 gpio 20
 .wrap
+
+; CS1 fills its entire 16 MiB window. Stop requesting after halfword
+; 0x7fffff so a wrapped prefetch cannot delay the next SRAM access.
+.program cart_address_u7
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+select:
+    mov isr, x
+    wait 0 gpio 20
+    mov osr, pins
+    in osr, 23
+    out null, 17
+    out y, 7
+    jmp !y skip
+    mov osr, ~isr
+    out y, 23
+    in null, 1
+    jmp poll
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 23
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select
+    jmp y-- request
+skip:
+    wait 1 gpio 20
+.wrap

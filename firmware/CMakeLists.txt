@@ -98,3 +98,41 @@ target_link_libraries(cart_timing pico_stdlib hardware_vreg pico_multicore hardw
 pico_enable_stdio_usb(cart_timing 1)
 pico_enable_stdio_uart(cart_timing 0)
 pico_add_extra_outputs(cart_timing)
+
+# Run from SRAM so the probe can use QMI without fetching instructions from CS0.
+add_executable(external_flash_probe EXCLUDE_FROM_ALL external_flash_probe.c)
+target_link_libraries(external_flash_probe PRIVATE pico_stdlib pico_bootrom)
+pico_set_binary_type(external_flash_probe no_flash)
+pico_enable_stdio_usb(external_flash_probe 1)
+pico_enable_stdio_uart(external_flash_probe 0)
+option(U7_WRITE_TEST "Program, verify and erase three blank U7 sectors once" OFF)
+if(U7_WRITE_TEST)
+    target_compile_definitions(external_flash_probe PRIVATE U7_WRITE_TEST=1)
+endif()
+option(U7_XIP_TEST "Compare CS1 XIP with SPI during the blank-sector test" OFF)
+if(U7_XIP_TEST)
+    target_compile_definitions(external_flash_probe PRIVATE U7_WRITE_TEST=1 U7_XIP_TEST=1)
+    target_link_libraries(external_flash_probe PRIVATE hardware_xip_cache hardware_clocks)
+endif()
+
+# Build the deterministic 16 MiB test image and its SRAM-only U7 installer.
+add_custom_command(OUTPUT large16m.gba
+    COMMAND ${CMAKE_ASM_COMPILER} -mcpu=arm7tdmi -marm -nostdlib -Wl,-Ttext=0x08000000,--build-id=none
+        -DROM_END=0x1000000 -DRAND_SHIFT=9 ${CMAKE_CURRENT_SOURCE_DIR}/large.S -o large16m.elf
+    COMMAND ${ARM_OBJCOPY} -O binary -j .text large16m.elf large16m.gba
+    COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/header.py large16m.gba --size 0x1000000
+        --title WEACTLARG16M --code TLGJ --boot-logo "${BOOT_LOGO_INPUT}"
+    DEPENDS large.S header.py "${BOOT_LOGO_INPUT}" VERBATIM)
+add_executable(u7_install EXCLUDE_FROM_ALL external_flash_probe.c u7_header.S)
+set_source_files_properties(u7_header.S PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/large16m.gba)
+target_compile_definitions(u7_install PRIVATE U7_INSTALL=1)
+target_link_libraries(u7_install PRIVATE pico_stdlib pico_bootrom)
+pico_set_binary_type(u7_install no_flash)
+pico_enable_stdio_usb(u7_install 1)
+pico_enable_stdio_uart(u7_install 0)
+
+option(U7_CART "Serve the verified 16 MiB U7 test image over WS2" OFF)
+if(U7_CART)
+    target_compile_definitions(gba_cart_test PRIVATE U7_CART=1)
+    target_compile_definitions(cart_timing PRIVATE U7_CART=1)
+endif()
