@@ -1,0 +1,14 @@
+dual sys=300000000 timing=c0000404 rfmt=000492a8 cmd=eb
+U6 bytes=14680064 mapped=99256a58 physical=99256a58
+U7 bytes=16777216 mapped=0359a2b2 physical=0359a2b2
+A=0fffffe B=1000000 max_ns=460 latch_bad=0 A_bad=0 B_bad=0/8192
+A=1000000 B=0fffffe max_ns=476 latch_bad=0 A_bad=0 B_bad=0/1024
+A=0fffffc B=1000000 max_ns=476 latch_bad=0 A_bad=0 B_bad=0/8192
+A=1000000 B=0fe0000 max_ns=476 latch_bad=0 A_bad=0 B_bad=0/8192
+A=1dffffe B=1000000 max_ns=476 latch_bad=0 A_bad=0 B_bad=0/8192
+A=1dffffe B=0000000 max_ns=126 latch_bad=0 A_bad=0 B_bad=0/8192
+A=0fffffe B=0000000 max_ns=86 latch_bad=0 A_bad=0 B_bad=0/8192
+A=1000000 B=0000000 max_ns=120 latch_bad=0 A_bad=0 B_bad=0/8192
+sweep latch_bad=0 A_bad=0 B_bad=0/131072
+timeouts=0 stalls=0
+END large

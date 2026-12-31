@@ -1,6 +1,10 @@
 # WeAct RP2350B用 GBA起動テスト
 
-2枚目のWeActでは、U7に格納した16 MiBの自作試験ROM `WEACTLARG16M` が初代DSで**15周（`0x0F`）を完了し、全7項目で累積エラー0件**。専用ビルド（`U7_CART=ON`）では先頭256 KiBをSRAMから、それ以降をU7からWS2 8/8で読み出す。[U7の診断・ビルド・実機試験手順](../hardware/weact-second-board.md#u7-増設フラッシュ)
+2枚目のWeActで30 MiBの自作試験ROM `WEACTLARG30M` が初代DSのGBAモードで起動し、**28周（`0x1C`）完了時点で全7項目の累積エラー0件**。専用ビルド（`DUAL_CART=ON`）でU7に16 MiB、U6に14 MiBを配置した。[分割書き込み手順と実機結果](../hardware/weact-second-board.md#30-mib自作試験romの分割配置)
+
+同じ基板では、U7に格納した16 MiBの自作試験ROM `WEACTLARG16M` が初代DSで**15周（`0x0F`）を完了し、全7項目で累積エラー0件**。専用ビルド（`U7_CART=ON`）では先頭256 KiBをSRAMから、それ以降をU7からWS2 8/8で読み出す。[U7の診断・ビルド・実機試験手順](../hardware/weact-second-board.md#u7-増設フラッシュ)
+
+30 MiB向けの[同時XIPマッピング試験](../hardware/weact-second-board.md#30-mibに向けたu7u6の同時xipマッピング試験)では、U7とU6の境界を往復し、初回応答は最大476 nsだった。USB単体試験の再現には `DUAL_XIP_BENCH=ON` を使用する。
 
 **現状（v6.3、2026年12月9日）**：初代DSのSlot-2で、256 KiBのゲーム相当のテストROMが動く。BIOS既定（4/2）、市販ゲームで一般的な3/1＋プリフェッチ、2/1＋プリフェッチの3設定でROM全体を照合し、ROM上のThumbコードも実行する。4回の試験（計100万回以上の読み出し）で不一致は0件（v5.3）。300 MHz版の初期の試験では、5回中2回がGBAロゴの後にDSの電源が切れた。その後のv5系の試験約20回では起きていない（[既知の問題](#既知の問題)）。[v5.3のログ](../output/weact-ds-v5.3-hold-console.txt)
 

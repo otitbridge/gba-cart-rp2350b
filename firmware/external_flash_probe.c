@@ -61,7 +61,19 @@ extern const uint8_t u7_header[0x2000];
 static bool install_image(uint32_t bytes) {
     uint8_t cmd[4 + PAGE], data[PAGE];
     uint32_t crc = ~0u;
+#ifdef DUAL_INSTALL
+    extern const uint8_t previous_sector[SECTOR];
+    bool old = true, current = true;
+#endif
     for (unsigned pass = 0; pass < 3; ++pass) {
+#ifdef DUAL_INSTALL
+        if (pass == 1) {
+            if (current) continue;
+            if (!old) return false;
+            const uint8_t erase[] = {0x20, 0, 0, 0};
+            if (!modify(erase, sizeof erase)) return false;
+        }
+#endif
         for (uint32_t pos = 0; pos < bytes; pos += PAGE) {
             uint32_t addr = pass == 1 ? (pos + PAGE) % bytes : pos;
             cmd[0] = 3;
@@ -79,12 +91,22 @@ static bool install_image(uint32_t bytes) {
             }
             if (!transfer(cmd, 4, data, PAGE)) return false;
             if (!pass) {
+#ifdef DUAL_INSTALL
+                if (addr < SECTOR)
+                    old &= !memcmp(data, previous_sector + addr, PAGE);
+                else if (memcmp(data, cmd + 4, PAGE)) return false;
+                current &= !memcmp(data, cmd + 4, PAGE);
+#else
                 for (unsigned i = 0; i < PAGE; ++i)
                     if ((data[i] & cmd[4+i]) != cmd[4+i]) {
                         printf("conflict at %06lx\n", (unsigned long)(addr+i));
                         return false;
                     }
+#endif
             } else if (pass == 1) {
+#ifdef DUAL_INSTALL
+                if (addr >= SECTOR) continue;
+#endif
                 if (memcmp(data, cmd + 4, PAGE)) {
                     cmd[0] = 2;
                     if (!modify(cmd, sizeof cmd)) return false;

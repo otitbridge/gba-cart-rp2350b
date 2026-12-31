@@ -242,3 +242,46 @@ read_started:
 skip:
     wait 1 gpio 20
 .wrap
+
+; Dual flash: A23=0 selects CS1 (U7), A23=1 selects CS0 (U6).
+; A17..A23 all zero belongs to SRAM. X holds the uncached XIP prefix,
+; Y counts halfwords left in this chip, avoiding a speculative wrap at 16 MiB.
+.program cart_address_dual
+.origin 0
+    jmp read_started
+    jmp select
+    jmp poll
+    jmp select
+.wrap_target
+request:
+    mov isr, x
+    mov osr, ~y
+    in osr, 23
+    in null, 1
+poll:
+    mov osr, pins
+    out null, 28
+    out pc, 2
+read_started:
+    wait 1 gpio 21
+    jmp pin select
+    jmp y-- request
+skip:
+    wait 1 gpio 20
+public select:
+    wait 0 gpio 20
+    mov osr, pins
+    mov isr, osr
+    out null, 17
+    out y, 7
+    jmp !y skip
+    mov osr, isr
+    out null, 23
+    out y, 1
+    set x, 21
+    jmp !y setup
+    set x, 20
+setup:
+    mov osr, ~isr
+    out y, 23
+.wrap

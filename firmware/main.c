@@ -646,7 +646,12 @@ static void chain_dma(PIO pio) {
 // the ROM twice, so the window still mirrors the ROM; above that the second
 // half is whatever the flash holds.
 static void init_flash_path(void) {
-#ifdef U7_CART
+#if defined(DUAL_XIP_BENCH) || defined(DUAL_CART)
+    uint bits = 23;
+    const uint entry = cart_address_dual_offset_select;
+    uint offset = pio_add_program(pio2, &cart_address_dual_program);
+    pio_sm_config cfg = cart_address_dual_program_get_default_config(offset);
+#elif defined(U7_CART)
     uint bits = 23;
     const uint entry = cart_address_u7_wrap_target;
     uint offset = pio_add_program(pio2, &cart_address_u7_program);
@@ -675,6 +680,19 @@ static void init_flash_path(void) {
 
 #ifdef U7_CART
 // The firmware executes in SRAM. Keep U6 available for reboot and logging.
+#if defined(DUAL_XIP_BENCH) || defined(DUAL_CART)
+static void configure_dual(void) {
+    rom_bytes = 30u << 20;
+    qmi_hw->m[0].timing = qmi_hw->m[1].timing;
+    qmi_hw->m[0].rfmt = qmi_hw->m[1].rfmt;
+    qmi_hw->m[0].rcmd = qmi_hw->m[1].rcmd;
+    // The CS0 window starts at physical 1 MiB. CS1 stays identity mapped.
+    large_layout = LAYOUT_BIG;
+    large_phys = 1u << 20;
+    rom_pick = "U7+U6";
+}
+#endif
+
 static void select_u7(void) {
     rom_pick = "U7";
     rom_bytes = 0x1000000;
@@ -775,6 +793,9 @@ static void init_bus(void) {
     if (large_rom) {
 #ifndef U7_CART
         set_flash_continuous();
+#endif
+#ifdef DUAL_CART
+        configure_dual();
 #endif
         map_large_window();
     }
@@ -1329,7 +1350,7 @@ int main(void) {
                               (unsigned long)rom_bytes, (unsigned long)large_phys, (unsigned long)large_virt,
                               (unsigned long)(qmi_hw->atrans[0] & 0xfff), (unsigned long)(qmi_hw->atrans[1] & 0xfff),
                               (unsigned long)(qmi_hw->atrans[2] & 0xfff), (unsigned long)(qmi_hw->atrans[3] & 0xfff), large_rom ? "sram+flash" : "sram", rom_pick,
-                              CART_CS_INDEX ? "U7" : rom_from_slot ? "slot" : "builtin", (const char *)rom + 0xa0,
+                              CART_CS_INDEX ? rom_pick : rom_from_slot ? "slot" : "builtin", (const char *)rom + 0xa0,
                               (unsigned)CART_HOLD_BUS, (unsigned[]){2, 4, 8, 12}[gpio_get_drive_strength(AD + 8)],
                               gpio_get_slew_rate(AD + 8) == GPIO_SLEW_RATE_FAST ? "-fast" : "-slow",
                               (unsigned long)clock_get_hz(clk_sys),

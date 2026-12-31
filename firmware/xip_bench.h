@@ -29,7 +29,16 @@ static uint xb_limit = UINT32_MAX;
 // that the second burst B is in the SRAM part: a code fetch right after a
 // flash read. Input overrides change what every PIO sees, not the pads.
 static bool xb_switch_to_sram;
+#ifdef DUAL_XIP_BENCH
+enum { DUAL_SPLIT = 0x800000, DUAL_END = 0xf00000 }; // halfword offsets
+static uint dual_target = UINT32_MAX;
+static uint dual_address_errors, dual_first_errors, dual_checked;
+#endif
 static uint16_t xb_ref(uint index) {
+#ifdef DUAL_XIP_BENCH
+    if (xb_large && index >= DUAL_SPLIT)
+        return *(const volatile uint16_t *)FLASH_PHYS(0x100000 + 2 * (index - DUAL_SPLIT));
+#endif
     index &= (1u << xb_bits) - 1;
     if (!xb_large || index < CODE_SIZE / 2) return ((const uint16_t *)rom)[index];
     uint32_t v = (index >> 1) * 0x9e3779b1u;
@@ -37,8 +46,12 @@ static uint16_t xb_ref(uint index) {
     return (uint16_t)(index & 1 ? v >> 16 : v);
 }
 static uint xb_offset;
+#ifdef DUAL_XIP_BENCH
+static uint16_t xb_code[15];
+#else
 static uint16_t xb_code[14];
-static const struct pio_program xb_program = {.instructions = xb_code, .length = 14, .origin = -1};
+#endif
+static const struct pio_program xb_program = {.instructions = xb_code, .length = count_of(xb_code), .origin = -1};
 static pio_sm_config xb_cfg;
 static bool xb_cached;
 static uint xb_timeouts, xb_stalls;  // samples that never arrived; RX FIFO full
@@ -199,13 +212,25 @@ static void xb_load_generator(void) {
         pio_encode_set(pio_pins, 2) | pio_encode_delay(6),
         pio_encode_mov(pio_y, pio_osr),
         pio_encode_jmp_x_dec(7),
+#ifdef DUAL_XIP_BENCH
+        // Place the next burst's low address on AD after the last sample.
+        pio_encode_mov(pio_pins, pio_null),
+#endif
         pio_encode_set(pio_pins, 3),
     };
     static_assert(count_of(code) == count_of(xb_code), "generator length");
     memcpy(xb_code, code, sizeof code);
+#ifdef DUAL_XIP_BENCH
+    // Keep the 15-cycle inter-burst gap. The extra instruction only runs
+    // after the last read, so shorten its hold by one cycle for single A.
+    xb_code[10] = pio_encode_set(pio_pins, 2) | pio_encode_delay(5);
+#endif
     xb_offset = pio_add_program(xb_pio, &xb_program);
     xb_cfg = pio_get_default_sm_config();
     sm_config_set_set_pins(&xb_cfg, CS, 2);
+#ifdef DUAL_XIP_BENCH
+    sm_config_set_out_pins(&xb_cfg, AD, 16);
+#endif
     sm_config_set_in_pins(&xb_cfg, AD - 1);
     sm_config_set_in_shift(&xb_cfg, false, true, 32);
     sm_config_set_wrap(&xb_cfg, xb_offset, xb_offset + count_of(xb_code) - 1);
@@ -252,17 +277,26 @@ static bool xb_run(uint index, uint n, uint first, uint later, uint from, uint *
     // The override must land well inside A (WS2 8/8 is about 150 cycles):
     // one precomputed store per pin.
     bool switching = prev && xb_switch_to_sram;
-    uint32_t ctrl_normal[7], ctrl_low[7];
-    for (uint b = 0; switching && b < 7; ++b) {
-        ctrl_normal[b] = io_bank0_hw->io[AD + 17 + b].ctrl;
+    uint upper = 0;
+    uint first_bit = 17;
+#ifdef DUAL_XIP_BENCH
+    if (prev && dual_target != UINT32_MAX) {
+        switching = true;
+        first_bit = 16;
+        upper = dual_target >> 16;
+    }
+#endif
+    uint32_t ctrl_normal[8], ctrl_low[8];
+    for (uint b = 0; switching && b < 24 - first_bit; ++b) {
+        ctrl_normal[b] = io_bank0_hw->io[AD + first_bit + b].ctrl;
         ctrl_low[b] = (ctrl_normal[b] & ~IO_BANK0_GPIO0_CTRL_INOVER_BITS) |
-                      GPIO_OVERRIDE_LOW << IO_BANK0_GPIO0_CTRL_INOVER_LSB;
+                      ((upper >> b) & 1 ? GPIO_OVERRIDE_HIGH : GPIO_OVERRIDE_LOW) << IO_BANK0_GPIO0_CTRL_INOVER_LSB;
     }
     uint32_t irq = save_and_disable_interrupts();
     pio_sm_set_enabled(xb_pio, xb_sm, true);
     if (switching) {
         busy_wait_at_least_cycles(15);  // A's /CS has fallen and the cart has latched its address
-        for (uint b = 0; b < 7; ++b) io_bank0_hw->io[AD + 17 + b].ctrl = ctrl_low[b];
+        for (uint b = 0; b < 24 - first_bit; ++b) io_bank0_hw->io[AD + first_bit + b].ctrl = ctrl_low[b];
     }
     // Bounded waits (about 2 ms): interrupts are off, so a missing sample
     // must not stop USB. A missing sample counts as undriven, i.e. wrong.
@@ -276,16 +310,30 @@ static bool xb_run(uint index, uint n, uint first, uint later, uint from, uint *
     }
     restore_interrupts(irq);
     pio_sm_set_enabled(xb_pio, xb_sm, false);
-    for (uint b = 0; switching && b < 7; ++b) io_bank0_hw->io[AD + 17 + b].ctrl = ctrl_normal[b];
+    for (uint b = 0; switching && b < 24 - first_bit; ++b) io_bank0_hw->io[AD + first_bit + b].ctrl = ctrl_normal[b];
     bool stalled = xb_pio->fdebug & stall;
     xb_stalls += stalled;
     const uint32_t *b = s + (prev ? 2 : 0);  // B: the latched address, then each read
     uint start = prev ? (b[0] >> 1) & ((1u << xb_bits) - 1) : index;
     uint wrong = 0;
+#ifdef DUAL_XIP_BENCH
+    if (prev && dual_target != UINT32_MAX) {
+        if (start != dual_target || ((s[0] >> 1) & 0xffffff) != index) {
+            if (!dual_address_errors) printf("latch A=%06x B=%06x expected=%06x/%06x\n",
+                (s[0] >> 1) & 0xffffff, start, index, dual_target);
+            dual_address_errors++;
+            wrong++;
+        }
+        if ((s[1] & 1) || ((s[1] >> 1) & 0xffff) != xb_ref(index)) dual_first_errors++;
+    }
+#endif
     for (uint k = from; k < n; ++k) {
         // A GBA starts a new burst at each 128 KiB block, so a burst B that
         // would cross one is checked only up to it.
         if ((start + k) >> 16 != start >> 16 || start + k >= xb_limit) break;
+#ifdef DUAL_XIP_BENCH
+        dual_checked++;
+#endif
         wrong += stalled || (b[1 + k] & 1) || ((b[1 + k] >> 1) & 0xffff) != xb_ref(start + k);
     }
     if (bad) *bad += wrong;

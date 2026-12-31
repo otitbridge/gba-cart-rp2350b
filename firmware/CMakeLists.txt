@@ -136,3 +136,29 @@ if(U7_CART)
     target_compile_definitions(gba_cart_test PRIVATE U7_CART=1)
     target_compile_definitions(cart_timing PRIVATE U7_CART=1)
 endif()
+
+option(DUAL_XIP_BENCH "RAM-only CS1/CS0 boundary test with the existing flash contents" OFF)
+if(DUAL_XIP_BENCH)
+    target_compile_definitions(cart_timing PRIVATE U7_CART=1 DUAL_XIP_BENCH=1)
+endif()
+
+option(DUAL_CART "Serve 16 MiB on U7 followed by 14 MiB on U6" OFF)
+if(DUAL_CART)
+    target_compile_definitions(gba_cart_test PRIVATE U7_CART=1 DUAL_CART=1)
+    add_custom_command(OUTPUT large30m.gba u6-14m.bin u7-16m.bin
+        COMMAND ${CMAKE_ASM_COMPILER} -mcpu=arm7tdmi -marm -nostdlib -Wl,-Ttext=0x08000000,--build-id=none
+            -DROM_END=0x1e00000 -DRAND_SHIFT=8 ${CMAKE_CURRENT_SOURCE_DIR}/large.S -o large30m.elf
+        COMMAND ${ARM_OBJCOPY} -O binary -j .text large30m.elf large30m.gba
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/header.py large30m.gba --size 0x1e00000
+            --title WEACTLARG30M --code TLGJ --boot-logo "${BOOT_LOGO_INPUT}"
+        COMMAND ${Python3_EXECUTABLE} -c "from pathlib import Path; b=Path('large30m.gba').read_bytes(); Path('u7-16m.bin').write_bytes(b[:1<<24]); Path('u6-14m.bin').write_bytes(b[1<<24:])"
+        DEPENDS large.S header.py "${BOOT_LOGO_INPUT}" VERBATIM)
+    add_executable(dual_install EXCLUDE_FROM_ALL external_flash_probe.c dual_header.S)
+    set_source_files_properties(dual_header.S PROPERTIES OBJECT_DEPENDS
+        "${CMAKE_CURRENT_BINARY_DIR}/large16m.gba;${CMAKE_CURRENT_BINARY_DIR}/large30m.gba")
+    target_compile_definitions(dual_install PRIVATE U7_INSTALL=1 DUAL_INSTALL=1)
+    target_link_libraries(dual_install PRIVATE pico_stdlib pico_bootrom)
+    pico_set_binary_type(dual_install no_flash)
+    pico_enable_stdio_usb(dual_install 1)
+    pico_enable_stdio_uart(dual_install 0)
+endif()

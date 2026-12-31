@@ -2,7 +2,9 @@
 
 WeAct RP2350B Core Boardと数個の外部部品を使い、自作GBA ROMを実機で起動する試作です。
 
-初代DSのSlot-2で、増設フラッシュ（U7）に格納した**16 MiBの試験ROM**が15周を完了し、全7項目で累積エラーは0件でした。オンボードフラッシュでも約15 MiBの試験ROMと自作ゲームのSUNSET GLIDE（約14.5 MiB）の動作を確認済みです。GBA・GBA SPでの検証は今後の項目です。[ファームウェアと測定記録](firmware/README.md)・[残りの検証と機能追加](remaining-work.md)
+初代DSのSlot-2で、増設フラッシュ（U7）に16 MiB、オンボードフラッシュ（U6）に14 MiBを分割配置した**30 MiBの自作試験ROM**が28周を完了し、全7項目で累積エラーは0件でした。[専用ファームと書き込み手順・実機結果](hardware/weact-second-board.md#30-mib自作試験romの分割配置)
+
+U7単体に格納した**16 MiBの試験ROM**が15周を完了し、全7項目で累積エラーは0件でした。オンボードフラッシュでも約15 MiBの試験ROMと自作ゲームのSUNSET GLIDE（約14.5 MiB）の動作を確認済みです。GBA・GBA SPでの検証は今後の項目です。[ファームウェアと測定記録](firmware/README.md)・[残りの検証と機能追加](remaining-work.md)
 
 ## SFCエミュレーション試作（M23・M24）
 

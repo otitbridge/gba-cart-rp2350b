@@ -1,11 +1,12 @@
 # WeAct RP2350B 2枚目の組み立てと実機試験
 
-2枚目のWeActカートリッジを初代ニンテンドーDSのSlot-2で試験した。上限サイズのROM読み出しと水面デモに加え、**ISLAND ORBITの帆船版で240×160・実表示約60 fps**を確認した。
+2枚目のWeActカートリッジを初代ニンテンドーDSのSlot-2で試験した。30 MiBの分割ROM読み出しと水面デモに加え、**ISLAND ORBITの帆船版で240×160・実表示約60 fps**を確認した。
 
 | 試験 | 初代DSでの結果 |
 |---|---|
+| [U7＋U6の30 MiB試験ROM](#30-mib自作試験romの分割配置) `WEACTLARG30M` | **28周（`0x1C`）完了、全7項目で累積不一致0件** |
 | U7増設後の16 MiB試験ROM `WEACTLARG16M` | **15周（`0x0F`）完了、全7項目で累積不一致0件** |
-| 上限サイズの試験ROM `WEACTLARGMAX` | **10周、7項目すべて累積エラー0件**。1枚目と同じ基準で合格 |
+| U6単体の上限サイズの試験ROM `WEACTLARGMAX` | **10周、7項目すべて累積エラー0件**。1枚目と同じ基準で合格 |
 | 水面デモ `WEACTWATER` | **起動・波の表示・停止・再開を確認**。左上の点が緑の状態で水面が揺れ、Aボタンで切り替えられた |
 | 3Dデモ **ISLAND ORBIT**（`WEACTISLAND`） | **カメラが島を一周、実表示は約30 fps、`ERR` は0件** |
 | 3Dデモの帆船版（`1685 BOAT`） | **240×160で帆船が一周し、影と航跡を表示。実表示は約60 fps、`ERR`・`MISS` ともに0件** |
@@ -224,3 +225,73 @@ DSから外し、USB側で対象の2枚目だけをBOOTSEL接続する。U6の�
 2. `picotool load -v -x build/external-flash/cart/cart_timing.elf` でRAM試験を起動し、USBシリアルから大文字の `L` を送る。
 3. `picotool load -v -x build/external-flash/cart/gba_cart_test.uf2` でU6を更新する。USBシリアルから `i` を送って `source=U7 title=WEACTLARG16M` を確認する。
 4. USBを抜き、SW1をGBA側に切り替え、電源を切った初代DSのSlot-2に挿してGBAモードで起動する。7本の帯は灰色が未実行、黄色が試験中、緑が正常、赤が不一致。最下段に完了周回数が16進で表示される。
+
+### U7とU6を使う30 MiB自作試験ROM
+
+#### 30 MiBに向けたU7・U6の同時XIPマッピング試験
+
+2枚目をDSから外し、RAM上の `cart_timing` で検証した。両方のXIP窓を有効にし、共有バス上でチップを切り替える。2個のフラッシュから同時並列に転送する試験ではない。フラッシュへの書き込みは行わない。
+
+| ROM内バイトオフセット | 読み出し元 | CRC32 |
+|---|---|---|
+| 0x0000000–0x0ffffff | U7全域（GBA応答時は先頭256 KiBをSRAMから返す） | 0359a2b2 |
+| 0x1000000–0x1dfffff | U6の物理0x100000–0xefffff | 99256a58 |
+
+変換後のXIP読み出し、物理読み出し、手元の16 MiB試験ROMとU6バックアップの該当範囲でCRC32が一致。この事前試験ではU6の既存データを使用した。PIO2が半ワードアドレスのbit 23でチップを選び、U7末尾で先読みを止める。16 MiB境界では /CS を一度戻して次のバーストを開始する。
+
+[USB測定ログ](../output/weact-2-dual-xip-bench.txt)はシステム300 MHz、Quad I/O 0xEB、クロック分周4で取得。AはWS2 8/8の単発読み出し。最後の /RD 立ち上がりから15クロック後にBの /CS を下げる。Bの初回データが一致する最短時間を二分探索し、32回の最大値を記録した。各経路の固定待ち時間試験は1,024回ずつ実施した。
+
+| A → B（バイト単位） | B初回の最大値 |
+|---|---:|
+| 0x0fffffe → 0x1000000 | 460 ns |
+| 0x1000000 → 0x0fffffe | 476 ns |
+| 0x0fffffc → 0x1000000 | 476 ns |
+| 0x1dffffe → 先頭SRAM | 126 ns |
+
+フラッシュはWS2 8/8（約536 ns）、SRAMはWS0 3/1で全経路の不一致ゼロ。追加でAを疑似乱数で選び、BはSRAM以外の全128 KiBブロック先頭を両チップ交互に巡回した。16,384回の切り替えでBの半ワードは0/131,072件の不一致。アドレス不一致、Aの不一致、タイムアウト、ストールもゼロ。値は基板上のPIOによる測定で、初代DSのバス上での電気的な余裕は未測定。
+
+再現には上記と同じU7の16 MiB試験ROMを使用する。U6のCRCは内容によって変わる。対象の基板のみをUSBでBOOTSEL接続する。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-logo.bin
+cmake -S firmware -B build/external-flash/dual -G Ninja -DCMAKE_BUILD_TYPE=Release -DDUAL_XIP_BENCH=ON
+cmake --build build/external-flash/dual --target cart_timing
+picotool load -v -x build/external-flash/dual/cart_timing.elf
+```
+
+USBシリアルから大文字の `L` を1回送り、`END large` まで記録する。max_ns=0 は測定失敗を示す。試験後はUSBを抜いてRAM試験を終了する。今回は再起動後に `i` で既存の `source=U7 title=WEACTLARG16M` への復帰を確認した。
+
+#### 30 MiB自作試験ROMの分割配置
+
+`WEACTLARG30M` は `large.S` の7項目を使う。乱数の上位24ビットから半ワード位置を選び、範囲外は折り返す。Thumb試験で不一致が出た場合は位置のbit 24を保持し、U6側の失敗位置も表示できるようにした。
+
+| 生成物 | 配置 | CRC32 |
+|---|---|---|
+| `large30m.gba` | 全体 31,457,280バイト | 3c22520c |
+| `u7-16m.bin` | U7の先頭から16 MiB | bd471846 |
+| `u6-14m.bin` | U6の0x100000から14 MiB | d6ebb7b0 |
+
+U6の先頭1 MiBにはファームウェアとログを置き、末尾1 MiBはROMに使わない。U7は既存の16 MiB試験ROMと検査データが共通なので、先頭セクタだけを更新する。下記は2枚目の16 MiB試験構成からの移行専用。U6の既存ROMとファームウェアを上書きするため、先にU6全体を未使用のファイル名で保存して照合し、U7の旧画像も保管する。
+
+```sh
+export GBA_BOOT_LOGO_FILE=/path/to/gba-boot-logo.bin
+cmake -S firmware -B build/external-flash/dual30 -G Ninja -DCMAKE_BUILD_TYPE=Release -DDUAL_CART=ON -DDUAL_XIP_BENCH=ON
+cmake --build build/external-flash/dual30 --target dual_install cart_timing gba_cart_test
+cd build/external-flash/dual30
+```
+
+DSから外した対象基板だけをUSB接続し、各転送前にBOOTSELに戻す。順に結果を確認し、失敗時は次に進まない。
+
+1. `picotool save -a -v ../u6-before-30m.bin` で16 MiBの退避と照合を行う。
+2. `picotool load -v u6-14m.bin -o 0x10100000` でU6の後半用データを書き込む。
+3. `picotool load -v -x dual_install.elf` でRAMに転送する。USBシリアルを開くとU7の更新を開始する。旧画像または更新済み画像と全体が一致することを確認し、旧画像の場合だけ先頭4 KiBを消去して起動ページを最後に書く。再読み出しで `INSTALL PASS` とCRC32を確認する。消去後に中断した場合は旧画像に一致しなくなるため、自動再試行しない。
+4. `picotool load -v -x cart_timing.elf` を実行し、シリアルで `L` を送る。両チップのCRC32を上表と照合し、境界試験結果を確認する。
+5. `picotool load -v gba_cart_test.bin -o 0x10000000` で専用ファームを導入し、`picotool reboot` で起動する。シリアルで `i` を送り、`rom=31457280`、`source=U7+U6`、`title=WEACTLARG30M` を確認する。
+
+[2枚目の分割書き込み後のUSBログ](../output/weact-2-dual-30m.txt)では、U7の再読み出しが `INSTALL PASS`、U6とU7の物理・変換後CRC32が分割画像と一致した。16 MiB境界の初回応答は順方向460 ns、逆方向476 ns。交互読み出しは131,072件すべて一致した。専用ファームの再起動後に30 MiBと両チップの選択を確認した。
+
+#### 初代DSでの30 MiB起動結果
+
+USBを抜いてSW1をGBA側に切り替え、電源を切った初代DSのSlot-2に挿す。GBAモードで起動し、7本の帯の色と最下段の完了周回数（16進）を確認する。
+
+2枚目のWeActで `WEACTLARG30M` を初代DSのGBAモードから起動した。実機画面の報告では、**28周（`0x1C`）完了時点で7本すべて緑、累積エラー0件**。U7に16 MiB、U6に14 MiBを分割配置し、フラッシュ領域をWS2 8/8で読み出す自作試験ROMでの結果。

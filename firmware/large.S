@@ -259,7 +259,11 @@ thumb_check:
     ldr r3, =rom_check + 1
     mov lr, pc
     bx r3                       @ Thumb code fetched from ROM
+#if ROM_END > 0x1000000
+    bic r0, r0, #0xfe000000     @ retain offset bit 24 for U6
+#else
     bic r0, r0, #0xff000000     @ 0x08xxxxxx or 0x0cxxxxxx -> offset (0 stays 0)
+#endif
     pop {lr}
     bx lr
 

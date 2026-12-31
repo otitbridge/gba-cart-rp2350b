@@ -85,6 +85,10 @@ static uint lb_errors(bool flash, uint first_waits, uint later_waits, bool busy)
     return bad;
 }
 
+#ifdef DUAL_XIP_BENCH
+#include "dual_xip_bench.h"
+#endif
+
 static void large_bench(uint window) {
     xb_safe_xip();  // the SRAM-only bench starts without XIP set up
 #ifndef U7_CART
@@ -121,7 +125,11 @@ static void large_bench(uint window) {
 #ifndef U7_CART
     set_flash_continuous();
 #endif
+#ifdef DUAL_XIP_BENCH
+    dual_map();
+#else
     map_large_window();
+#endif
     large_rom = true;
     load_address_program(true);
     init_flash_path();
@@ -140,6 +148,13 @@ static void large_bench(uint window) {
     pio_gpio_init(pio0, CS);
     pio_gpio_init(pio0, RD);
     pio0->input_sync_bypass |= 0x1ffffu << (AD - 1 - 16);  // as PIO2 had for the generator
+#ifdef DUAL_XIP_BENCH
+    xb_bits = 24;
+    dual_bench();
+    watchdog_disable();
+    puts("END large");
+    return;
+#endif
     xb_load_generator();
     xb_timeouts = xb_stalls = 0;
     printf("large rom=%lu offset=%06lx window=%06lx x%u atrans=%03lx/%03lx/%03lx/%03lx title=%.12s qmi timing=%08lx rfmt=%08lx rcmd=%08lx\n",
